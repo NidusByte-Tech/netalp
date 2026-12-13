@@ -1485,6 +1485,9 @@ fn FirewallPage() -> Element {
                                 }
                             }
                         }
+                        if demo || fw::ports_supported() {
+                            PortRules {}
+                        }
                         p { class: "note",
                             {if fw::CAN_CHANGE {
                                 ts(
@@ -1493,12 +1496,182 @@ fn FirewallPage() -> Element {
                                 )
                             } else {
                                 ts(
-                                    "Read-only: Asbrun doesn't change ufw or firewalld rules; use your firewall tool, for example `sudo ufw deny <port>`. Only enabled rules for incoming connections are listed.",
-                                    "Yalnızca okur: Asbrun ufw veya firewalld kurallarını değiştirmez; güvenlik duvarı aracınızı kullanın, örneğin `sudo ufw deny <port>`. Yalnızca gelen bağlantılar için etkin kurallar listelenir.",
+                                    "Asbrun doesn't change existing ufw or firewalld rules; with ufw it can add port rules and edit only those. Only enabled rules for incoming connections are listed.",
+                                    "Asbrun mevcut ufw veya firewalld kurallarını değiştirmez; ufw varsa port kuralı ekleyebilir ve yalnızca bunları düzenler. Yalnızca gelen bağlantılar için etkin kurallar listelenir.",
                                 )
                             }}
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/// Port rules Asbrun added (Windows, Linux with ufw): list, add, edit, delete.
+#[component]
+fn PortRules() -> Element {
+    use asbrun::firewall::{self as fw, PortSpec, Proto};
+    let ui = use_ui();
+    let p = ui.pal();
+    let demo = crate::app::screenshot_mode();
+    let mut rules = use_signal(|| None::<Result<Vec<fw::PortRule>, String>>);
+    // None: form closed; Some(None): new rule; Some(Some(id)): editing.
+    // Debug builds: ASBRUN_DEV_FORM=1 opens the form (screenshots).
+    let mut form = use_signal(|| (demo && crate::app::dev_flag("ASBRUN_DEV_FORM")).then_some(None::<String>));
+    let mut name = use_signal(|| if demo { "Minecraft sunucusu".to_string() } else { String::new() });
+    let mut ports = use_signal(|| if demo { "25565".to_string() } else { String::new() });
+    let mut proto = use_signal(|| 0usize);
+    let mut block = use_signal(|| 0usize);
+    let mut from = use_signal(|| 0usize);
+    let mut err = use_signal(|| None::<String>);
+    let mut del = use_signal(|| None::<String>);
+    let mut working = use_signal(|| false);
+    let load = move || {
+        spawn(async move {
+            let got = crate::worker::blocking(move || if demo { Ok(fw::demo_ports()) } else { fw::port_rules().map_err(|e| format!("{e:#}")) }).await.and_then(|r| r);
+            rules.set(Some(got));
+        });
+    };
+    use_hook(load);
+    let open = move |r: Option<fw::PortRule>| {
+        err.set(None);
+        del.set(None);
+        match &r {
+            Some(r) => {
+                name.set(r.spec.name.clone());
+                ports.set(r.spec.ports.clone());
+                proto.set(match r.spec.proto { Proto::Tcp => 0, Proto::Udp => 1, Proto::Both => 2 });
+                block.set(usize::from(!r.spec.allow));
+                from.set(usize::from(!r.spec.local_only));
+            }
+            None => {
+                name.set(String::new());
+                ports.set(String::new());
+                proto.set(0);
+                block.set(0);
+                from.set(0);
+            }
+        }
+        form.set(Some(r.map(|r| r.id)));
+    };
+    // Runs a change, logs it and re-reads the list.
+    let run = move |title: String, work: Box<dyn FnOnce() -> anyhow::Result<String> + Send>| {
+        if demo || working() || ui.is_busy() {
+            return;
+        }
+        working.set(true);
+        spawn(async move {
+            let res = crate::worker::blocking(move || work().map_err(|e| format!("{e:#}"))).await.and_then(|r| r);
+            working.set(false);
+            let ok = res.is_ok();
+            if ok {
+                form.set(None);
+                del.set(None);
+            }
+            ui.push_log(asbrun::history::Kind::Repair, title.clone(), ok, res.clone().unwrap_or_else(|e| e));
+            ui.notify(ok, if ok { t!("{title}: done.", "{title} tamamlandı.") } else { t!("{title} failed.", "{title} başarısız oldu.") });
+            if let Err(e) = res {
+                err.set(Some(e));
+            }
+            let l = load;
+            l();
+        });
+    };
+    let save = move |_| {
+        let ps = match fw::parse_ports(&ports()) {
+            Ok(v) => v,
+            Err(e) => return err.set(Some(format!("{e:#}"))),
+        };
+        let n = match fw::clean_rule_name(&name(), &ps) {
+            Ok(v) => v,
+            Err(e) => return err.set(Some(format!("{e:#}"))),
+        };
+        err.set(None);
+        let spec = PortSpec { name: n, ports: ps, proto: [Proto::Tcp, Proto::Udp, Proto::Both][proto()], allow: block() == 0, local_only: from() == 0 };
+        let mut r = run;
+        match form() {
+            Some(Some(id)) => r(t!("Firewall: change port rule {}", "Güvenlik duvarı: {} port kuralını değiştir", spec.name), Box::new(move || fw::update_port_rule(&id, &spec))),
+            _ => r(t!("Firewall: add port rule {}", "Güvenlik duvarı: {} port kuralı ekle", spec.name), Box::new(move || fw::add_port_rule(&spec))),
+        }
+    };
+    let list = match rules() {
+        None => return rsx! {},
+        Some(Err(e)) => return rsx! { span { class: "note", {t!("Couldn't read Asbrun's port rules: {e}", "Asbrun'un port kuralları okunamadı: {e}")} } },
+        Some(Ok(l)) => l,
+    };
+    let wide_open = block() == 0 && from() == 1;
+    let editing = matches!(form(), Some(Some(_)));
+    rsx! {
+        div { style: "display:flex;justify-content:space-between;align-items:center;margin:4px 0 0 4px",
+            div { class: "cap", style: "margin:0", {t!("Port rules added by Asbrun ({})", "Asbrun'un eklediği port kuralları ({})", list.len())} }
+            if form().is_none() {
+                button { class: btn("btn sm", working()), onclick: move |_| { let mut o = open; o(None) }, {ts("Add port rule", "Port kuralı ekle")} }
+            }
+        }
+        if !list.is_empty() {
+            div { class: "group fwlist",
+                for r in list.clone() {
+                    if del().as_deref() == Some(r.id.as_str()) {
+                        div { key: "{r.id}", class: "row",
+                            span { class: "grow", style: "font-weight:600", {t!("Delete the rule \"{}\"?", "\"{}\" kuralı silinsin mi?", r.spec.name)} }
+                            button { class: "btn sm ghost", style: "flex:none", onclick: move |_| del.set(None), {ts("Cancel", "Vazgeç")} }
+                            button { class: btn("btn sm pri", working()), style: "flex:none",
+                                onclick: { let r = r.clone(); move |_| { let id = r.id.clone(); let mut x = run; x(t!("Firewall: delete port rule {}", "Güvenlik duvarı: {} port kuralını sil", r.spec.name), Box::new(move || fw::remove_port_rule(&id))) } },
+                                {ts("Delete", "Sil")}
+                            }
+                        }
+                    } else {
+                        div { key: "{r.id}", class: "row",
+                            span { class: "grow ell", "{r.spec.name}" }
+                            span { class: "val", style: "color:{p.faint}", "{r.detail()}" }
+                            span { class: "tag line", {if r.spec.allow { ts("allow", "izin") } else { ts("block", "engel") }} }
+                            button { class: btn("btn sm", working()), style: "flex:none", onclick: { let r = r.clone(); move |_| { let mut o = open; o(Some(r.clone())) } }, {ts("Edit", "Düzenle")} }
+                            button { class: btn("btn sm", working()), style: "flex:none", onclick: { let id = r.id.clone(); move |_| { form.set(None); del.set(Some(id.clone())) } }, {ts("Delete", "Sil")} }
+                        }
+                    }
+                }
+            }
+        }
+        if form().is_some() {
+            div { class: "group", style: "padding:14px 16px;display:grid;grid-template-columns:110px 1fr;gap:10px 12px;align-items:center",
+                span { class: "note", style: "margin:0", {ts("Name", "Ad")} }
+                div { class: "field", input { r#type: "text", value: "{name}", placeholder: ts("Optional, e.g. Game server", "İsteğe bağlı, örn. Oyun sunucusu"), oninput: move |e| name.set(e.value()) } }
+                span { class: "note", style: "margin:0", {ts("Port", "Port")} }
+                div { style: "display:flex;gap:10px;align-items:center",
+                    div { class: if err().is_some() { "field err" } else { "field" }, style: "flex:none;width:170px",
+                        input { r#type: "text", value: "{ports}", placeholder: "25565", oninput: move |e| ports.set(e.value()) }
+                    }
+                    span { class: "note", style: "margin:0", {ts("e.g. 25565, 80,443 or 8000-8010", "örn. 25565, 80,443 ya da 8000-8010")} }
+                }
+                span { class: "note", style: "margin:0", {ts("Protocol", "Protokol")} }
+                div { Seg { items: vec!["TCP".into(), "UDP".into(), ts("Both", "İkisi de").into()], on: proto(), onpick: move |i| proto.set(i) } }
+                span { class: "note", style: "margin:0", {ts("Action", "İşlem")} }
+                div { Seg { items: vec![ts("Allow", "İzin ver").into(), ts("Block", "Engelle").into()], on: block(), onpick: move |i| block.set(i) } }
+                span { class: "note", style: "margin:0", {ts("From", "Kimden")} }
+                div { Seg { items: vec![ts("Local network only", "Yalnızca yerel ağ").into(), ts("Anywhere", "Her yer").into()], on: from(), onpick: move |i| from.set(i) } }
+                span {}
+                if let Some(e) = err() {
+                    span { class: "note", style: "margin:0;font-weight:600;color:var(--text)", "{e}" }
+                } else if wide_open {
+                    span { class: "note", style: "margin:0",
+                        {ts(
+                            "This opens the port to connections from any network. If your router doesn't forward it, the internet still can't reach it.",
+                            "Bu, portu her ağdan gelen bağlantılara açar. Modeminiz bu portu yönlendirmiyorsa internetten yine erişilemez.",
+                        )}
+                    }
+                } else {
+                    span { class: "note", style: "margin:0",
+                        {ts(
+                            "Applies to incoming connections on every network. Asbrun only edits the port rules it added.",
+                            "Her ağda gelen bağlantılara uygulanır. Asbrun yalnızca kendi eklediği port kurallarını düzenler.",
+                        )}
+                    }
+                }
+                span {}
+                div { style: "display:flex;gap:8px;justify-content:flex-end",
+                    button { class: "btn sm ghost", onclick: move |_| { form.set(None); err.set(None) }, {ts("Cancel", "Vazgeç")} }
+                    button { class: btn("btn sm pri", working()), onclick: save, {if editing { ts("Save", "Kaydet") } else { ts("Add", "Ekle") }} }
                 }
             }
         }

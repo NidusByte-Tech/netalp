@@ -19,7 +19,9 @@ explains what it does, and doesn't do, with your data.
 - **Firewall:** reads the firewall's state and its rules for incoming connections. It changes a
   rule only when you confirm it, for one app at a time, and never the system's own rules: on
   Windows the app's rules for incoming connections are turned off (not deleted), on macOS the app
-  is blocked or allowed. On Linux it changes nothing.
+  is blocked or allowed. It can also add rules for ports you choose, and change or delete only
+  the port rules it added (Windows, and Linux with ufw); they are kept in the firewall itself,
+  so no file is written. On Linux it changes nothing else.
 - **Wi-Fi scan:** lists the networks around you, including names, signal and channels, so it can
   recommend a channel. The results are kept in memory, shown to you, and discarded when the app
   closes.
@@ -156,6 +158,8 @@ Questions or concerns: open an issue at <https://github.com/berksemerci/netfix/i
   yalnızca siz onaylayınca, tek uygulama için değiştirir; sistemin kendi kurallarına dokunmaz.
   Windows'ta uygulamanın kuralları silinmez, devre dışı bırakılır ve yeniden açabilmek için kural
   kimlikleri `firewall-off.json` dosyasına yazılır. macOS'te uygulama engellenir ya da izin verilir.
-  Linux'ta hiçbir şey değiştirilmez.
+  Ayrıca seçtiğiniz portlar için kural ekleyebilir ve yalnızca kendi eklediği port kurallarını
+  değiştirip silebilir (Windows ve ufw kullanan Linux); bu kurallar güvenlik duvarının kendisinde
+  durur, dosya yazılmaz. Linux'ta bunun dışında hiçbir şey değiştirilmez.
 - Bunun dışında günlük dosyası yazılmaz.
 - Sorular için: <https://github.com/berksemerci/netfix/issues>

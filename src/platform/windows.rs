@@ -1415,6 +1415,15 @@ fn ps_quote(s: &str) -> String {
 
 /// Runs a firewall script that prints `{"ok":[ids]}` or `{"err":"..."}`.
 fn firewall_script(body: &str) -> Result<Vec<String>> {
+    Ok(match firewall_json(body)? {
+        serde_json::Value::Array(a) => a.into_iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
+        serde_json::Value::String(s) => vec![s],
+        _ => Vec::new(),
+    })
+}
+
+/// Runs a firewall script that prints `{"ok":...}` or `{"err":"..."}`; returns `ok`.
+fn firewall_json(body: &str) -> Result<serde_json::Value> {
     let script = format!(
         "$ErrorActionPreference = 'Stop'\n[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false\ntry {{\n{body}\n}} catch {{ ConvertTo-Json -InputObject ([ordered]@{{ err = [string]$_.Exception.Message }}) -Compress }}"
     );
@@ -1428,11 +1437,51 @@ fn firewall_script(body: &str) -> Result<Vec<String>> {
     if let Some(e) = r.err {
         bail!("{e}");
     }
-    Ok(match r.ok {
-        Some(serde_json::Value::Array(a)) => a.into_iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
-        Some(serde_json::Value::String(s)) => vec![s],
-        _ => Vec::new(),
-    })
+    Ok(r.ok.unwrap_or(serde_json::Value::Null))
+}
+
+/// The inbound port rules in the "Asbrun" rule group.
+pub fn firewall_port_rules() -> Result<Vec<crate::firewall::PortRule>> {
+    let v = firewall_json(
+        r#"$rows = @(foreach ($r in @(Get-NetFirewallRule -Group 'Asbrun' -ErrorAction SilentlyContinue)) {
+  $pf = $r | Get-NetFirewallPortFilter
+  $af = $r | Get-NetFirewallAddressFilter
+  [ordered]@{ id = [string]$r.Name; name = [string]$r.DisplayName; act = [string]$r.Action; proto = [string]$pf.Protocol; ports = (@($pf.LocalPort) -join ','); from = (@($af.RemoteAddress) -join ',') }
+})
+ConvertTo-Json -InputObject ([ordered]@{ ok = $rows }) -Compress -Depth 4"#,
+    )?;
+    Ok(crate::firewall::parse_windows_ports(&v.to_string()))
+}
+
+/// Adds the inbound rule(s) for `spec`: one per protocol, named `<id>-tcp`
+/// / `<id>-udp`, in the "Asbrun" group, for every network profile.
+pub fn firewall_port_add(id: &str, spec: &crate::firewall::PortSpec) -> Result<()> {
+    let ports = spec.ports.split(',').map(ps_quote).collect::<Vec<_>>().join(",");
+    let id = if id.starts_with("Asbrun-") { id.to_string() } else { format!("Asbrun-{id}") };
+    let mut body = String::new();
+    for p in spec.proto.parts() {
+        body.push_str(&format!(
+            "New-NetFirewallRule -Name {} -DisplayName {} -Group 'Asbrun' -Direction Inbound -Action {} -Protocol {} -LocalPort @({ports}) -RemoteAddress {} -Profile Any | Out-Null\n",
+            ps_quote(&format!("{id}-{p}")),
+            ps_quote(&format!("{}{}", crate::firewall::PORT_PREFIX, spec.name)),
+            if spec.allow { "Allow" } else { "Block" },
+            p.to_ascii_uppercase(),
+            if spec.local_only { "LocalSubnet" } else { "Any" },
+        ));
+    }
+    body.push_str("ConvertTo-Json -InputObject ([ordered]@{ ok = @() }) -Compress");
+    firewall_json(&body).map(|_| ())
+}
+
+/// Deletes the rule(s) of one Asbrun port rule.
+pub fn firewall_port_remove(id: &str) -> Result<()> {
+    let body = format!(
+        r#"$ids = @(foreach ($r in @(Get-NetFirewallRule -Group 'Asbrun' -ErrorAction SilentlyContinue)) {{ $n = [string]$r.Name; if ($n -eq ({id} + '-tcp') -or $n -eq ({id} + '-udp')) {{ $n }} }})
+if ($ids.Count -gt 0) {{ Remove-NetFirewallRule -Name $ids }}
+ConvertTo-Json -InputObject ([ordered]@{{ ok = $ids }}) -Compress"#,
+        id = ps_quote(id)
+    );
+    firewall_json(&body).map(|_| ())
 }
 
 /// Turns off the enabled inbound "allow" rules of one app (by program file

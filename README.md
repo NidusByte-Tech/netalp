@@ -46,7 +46,7 @@ manage the system proxy and find the clearest Wi-Fi channel for your router.
 | 🚀 **Speed test** | Download, upload, latency, jitter and latency under load, measured on Cloudflare's network with the method of Cloudflare's open-source speed test, plus ratings for video streaming, online gaming and video calls. With saved history on, a History tab compares Ethernet and Wi-Fi over 30 days and finds the slowest time of day. Runs only when you start it; the results aren't sent anywhere. |
 | 🏓 **Ping & traceroute** | Delay, jitter and lost packets to any host (IPv4 or IPv6), and every router on the way there, explained in plain words. |
 | 🕵️ **Privacy check** | Spots DNS or IPv6 going around your VPN, and shows who can see your lookups, encrypted DNS and proxy. Checked on this computer; nothing is sent. |
-| 🧱 **Firewall** | Whether the firewall is on for the network in use, per profile, and which apps it lets in, merged per app. Turn an app's incoming connections off and back on (Windows, macOS), after a confirmation; the system's own rules are never touched. |
+| 🧱 **Firewall** | Whether the firewall is on for the network in use, per profile, and which apps it lets in, merged per app. Turn an app's incoming connections off and back on (Windows, macOS), and add, change or delete port rules (Windows, Linux with ufw), after a confirmation; the system's own rules are never touched. |
 | 🧭 **Apps & connections** | Which apps have connections open, to which address and port (internet or local network), and which apps wait for connections. Read-only, no lookups. |
 | 📊 **Usage** | Download and upload per day or hour and per adapter. Off until you turn it on; then saved on this computer only, for 90 days. |
 | 🗂️ **History** | Past checks and repairs grouped by day, each with its full report. Saved only when you turn on history. |
@@ -185,7 +185,7 @@ Everything the app does is also a command:
 | Tests | `asbrun speed` · `ping <host>` · `trace <host>` · `dns-bench` · `privacy` |
 | Monitor | `asbrun live` · `connections` · `usage` · `history` |
 | Networks | `asbrun status` · `wifi` · `adapters` · `ethernet` · `devices` |
-| Configure | `asbrun hosts add <ip> <name>` · `firewall off <app>` |
+| Configure | `asbrun hosts add <ip> <name>` · `firewall off <app>` · `firewall port add <port>` |
 
 Most commands that only read work without administrator rights; changing settings needs them (`sudo` on macOS and Linux). Commands that change the hosts file, the firewall or History ask first; `--yes` skips the question in scripts.
 

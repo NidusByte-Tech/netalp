@@ -9,7 +9,12 @@
 //!   their ids are kept in `firewall-off.json` in the config folder so
 //!   exactly those can be turned back on.
 //! - macOS: an app is switched between allowed and blocked.
-//! - Linux: read-only; the user is pointed to their firewall tool.
+//! - Linux: app rules stay read-only; the user is pointed to their firewall tool.
+//!
+//! Port rules (Windows, Linux with ufw): Asbrun can add inbound rules for
+//! ports, and edit or delete the ones it added. Windows keeps them in the
+//! "Asbrun" rule group; ufw marks them with an `asbrun:<id> <name>`
+//! comment. Other rules are never edited.
 //! - Windows: the Windows Firewall COM API (HNetCfg.FwPolicy2).
 //! - macOS: the application firewall (socketfilterfw).
 //! - Linux: ufw or firewalld, when installed.
@@ -190,10 +195,14 @@ pub fn clean_name(name: &str) -> String {
     trimmed.trim().to_string()
 }
 
-/// Groups rules by app (or feature), allowed or blocked ones.
+/// Display-name prefix of the rules Asbrun adds for ports.
+pub const PORT_PREFIX: &str = "Asbrun: ";
+
+/// Groups rules by app (or feature), allowed or blocked ones. Asbrun's own
+/// port rules are left out; they're listed by [`port_rules`].
 pub fn groups(rules: &[Rule], allow: bool) -> Vec<Group> {
     let mut m: BTreeMap<String, Group> = BTreeMap::new();
-    for r in rules.iter().filter(|r| r.allow == allow) {
+    for r in rules.iter().filter(|r| r.allow == allow && !r.name.starts_with(PORT_PREFIX)) {
         let name = r.app.clone().unwrap_or_else(|| clean_name(&r.name));
         let g = m.entry(name.to_lowercase()).or_insert_with(|| Group { name: name.clone(), protocols: Vec::new(), ports: Vec::new(), local_only: true, system: r.system, target: r.target.clone() });
         if !g.protocols.contains(&r.protocol) {
@@ -331,6 +340,262 @@ pub fn turn_on(target: &str) -> anyhow::Result<String> {
     }
     crate::platform::firewall_app_on(target, &[])?;
     Ok(t!("Incoming connections to {name} are allowed again.", "{name} uygulamasına gelen bağlantılara yeniden izin veriliyor."))
+}
+
+// ------------------------------------------------------------------ port rules
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Proto {
+    Tcp,
+    Udp,
+    Both,
+}
+
+impl Proto {
+    pub fn label(self) -> &'static str {
+        match self {
+            Proto::Tcp => "TCP",
+            Proto::Udp => "UDP",
+            Proto::Both => "TCP, UDP",
+        }
+    }
+
+    /// The single protocols to make rules for.
+    pub fn parts(self) -> &'static [&'static str] {
+        match self {
+            Proto::Tcp => &["tcp"],
+            Proto::Udp => &["udp"],
+            Proto::Both => &["tcp", "udp"],
+        }
+    }
+}
+
+/// What a port rule does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PortSpec {
+    pub name: String,
+    /// Normalized: "25565", "80,443", "8000-8010".
+    pub ports: String,
+    pub proto: Proto,
+    pub allow: bool,
+    /// Only from the local network (private addresses).
+    pub local_only: bool,
+}
+
+/// A port rule Asbrun added.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PortRule {
+    pub id: String,
+    pub spec: PortSpec,
+}
+
+impl PortRule {
+    /// "TCP 25565 · local network".
+    pub fn detail(&self) -> String {
+        let from = if self.spec.local_only { crate::ts("local network", "yerel ağ") } else { crate::ts("anywhere", "her yer") };
+        format!("{} {} · {from}", self.spec.proto.label(), self.spec.ports.replace(',', ", "))
+    }
+}
+
+/// Checks and normalizes a port list: single ports, comma lists and
+/// ranges ("8000-8010"), 1–65535, at most 15 entries (a range counts as two).
+pub fn parse_ports(input: &str) -> anyhow::Result<String> {
+    let bad = || anyhow::anyhow!(t!("'{}' isn't a port, a list like 80,443 or a range like 8000-8010.", "'{}' bir port, 80,443 gibi bir liste ya da 8000-8010 gibi bir aralık değil.", input.trim()));
+    let port = |p: &str| p.trim().parse::<u16>().ok().filter(|n| *n > 0);
+    let mut out = Vec::new();
+    let mut count = 0;
+    for part in input.split(',').map(str::trim) {
+        if part.is_empty() {
+            return Err(bad());
+        }
+        match part.split_once(['-', ':']) {
+            Some((a, b)) => {
+                let (a, b) = (port(a).ok_or_else(bad)?, port(b).ok_or_else(bad)?);
+                if a >= b {
+                    return Err(bad());
+                }
+                out.push(format!("{a}-{b}"));
+                count += 2;
+            }
+            None => {
+                out.push(port(part).ok_or_else(bad)?.to_string());
+                count += 1;
+            }
+        }
+    }
+    if count > 15 {
+        anyhow::bail!("{}", crate::ts("Use at most 15 ports in one rule (a range counts as two).", "Bir kuralda en çok 15 port kullanın (bir aralık iki sayılır)."));
+    }
+    Ok(out.join(","))
+}
+
+/// Checks a rule name; an empty one becomes "Port <ports>".
+pub fn clean_rule_name(name: &str, ports: &str) -> anyhow::Result<String> {
+    let n = name.trim();
+    if n.is_empty() {
+        return Ok(t!("Port {}", "Port {}", ports));
+    }
+    if n.chars().count() > 60 || n.chars().any(|c| c.is_control() || matches!(c, '"' | '\'' | '#' | '`')) {
+        anyhow::bail!("{}", crate::ts("Use a name of up to 60 characters, without quotes or #.", "En çok 60 karakterlik, tırnak ve # içermeyen bir ad kullanın."));
+    }
+    Ok(n.to_string())
+}
+
+/// Port rules can be added here: Windows, or Linux with ufw.
+pub fn ports_supported() -> bool {
+    cfg!(target_os = "windows") || (cfg!(target_os = "linux") && crate::cmd::exists("ufw"))
+}
+
+/// A new rule id: 8 hex digits from the clock.
+pub fn new_rule_id() -> String {
+    let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    format!("{:08x}", (n as u64 ^ (n >> 64) as u64) as u32)
+}
+
+/// The port rules Asbrun added.
+pub fn port_rules() -> anyhow::Result<Vec<PortRule>> {
+    crate::platform::firewall_port_rules()
+}
+
+/// Adds a port rule; returns a line for the log.
+pub fn add_port_rule(spec: &PortSpec) -> anyhow::Result<String> {
+    crate::platform::firewall_port_add(&new_rule_id(), spec)?;
+    Ok(port_log(crate::ts("Added", "Eklendi"), spec))
+}
+
+/// Replaces a rule Asbrun added with `spec` (same id).
+pub fn update_port_rule(id: &str, spec: &PortSpec) -> anyhow::Result<String> {
+    ensure_ours(id)?;
+    crate::platform::firewall_port_remove(id)?;
+    crate::platform::firewall_port_add(id, spec)?;
+    Ok(port_log(crate::ts("Changed", "Değiştirildi"), spec))
+}
+
+/// Deletes a rule Asbrun added.
+pub fn remove_port_rule(id: &str) -> anyhow::Result<String> {
+    let r = ensure_ours(id)?;
+    crate::platform::firewall_port_remove(id)?;
+    Ok(port_log(crate::ts("Deleted", "Silindi"), &r.spec))
+}
+
+fn ensure_ours(id: &str) -> anyhow::Result<PortRule> {
+    port_rules()?.into_iter().find(|r| r.id == id).ok_or_else(|| anyhow::anyhow!("{}", crate::ts("That port rule wasn't added by Asbrun, or it's gone.", "Bu port kuralı Asbrun tarafından eklenmedi ya da artık yok.")))
+}
+
+fn port_log(what: &str, s: &PortSpec) -> String {
+    let act = if s.allow { crate::ts("allow", "izin") } else { crate::ts("block", "engel") };
+    let r = PortRule { id: String::new(), spec: s.clone() };
+    format!("{what}: {} · {act} · {}", s.name, r.detail())
+}
+
+/// Sample port rules for screenshots.
+pub fn demo_ports() -> Vec<PortRule> {
+    let r = |id: &str, name: &str, ports: &str, proto, allow, local_only| PortRule { id: id.into(), spec: PortSpec { name: name.into(), ports: ports.into(), proto, allow, local_only } };
+    vec![
+        r("1a2b3c4d", "Minecraft sunucusu", "25565", Proto::Tcp, true, true),
+        r("5e6f7a8b", "Port 5353", "5353", Proto::Udp, false, false),
+    ]
+}
+
+/// JSON of the rules in the Windows "Asbrun" group, one object per rule:
+/// `{id, name, act, proto, ports, from}`. TCP and UDP halves of one rule
+/// (ids ending in `-tcp` / `-udp`) are merged.
+pub fn parse_windows_ports(json: &str) -> Vec<PortRule> {
+    #[derive(serde::Deserialize)]
+    struct Raw {
+        id: String,
+        name: Option<String>,
+        act: Option<String>,
+        proto: Option<String>,
+        ports: Option<String>,
+        from: Option<String>,
+    }
+    let raw: Vec<Raw> = match serde_json::from_str::<serde_json::Value>(json.trim().trim_start_matches('\u{feff}')) {
+        Ok(serde_json::Value::Array(a)) => a.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect(),
+        Ok(v @ serde_json::Value::Object(_)) => serde_json::from_value(v).ok().into_iter().collect(),
+        _ => Vec::new(),
+    };
+    let mut out: Vec<PortRule> = Vec::new();
+    for r in raw {
+        let base = r.id.trim_end_matches("-tcp").trim_end_matches("-udp").to_string();
+        let proto = match r.proto.as_deref().map(str::to_ascii_uppercase).as_deref() {
+            Some("TCP") => Proto::Tcp,
+            Some("UDP") => Proto::Udp,
+            _ => continue,
+        };
+        if let Some(e) = out.iter_mut().find(|e| e.id == base) {
+            if e.spec.proto != proto {
+                e.spec.proto = Proto::Both;
+            }
+            continue;
+        }
+        let name = r.name.unwrap_or_default();
+        let from = r.from.unwrap_or_default();
+        out.push(PortRule {
+            id: base,
+            spec: PortSpec {
+                name: name.strip_prefix(PORT_PREFIX).unwrap_or(&name).to_string(),
+                ports: r.ports.unwrap_or_default().replace(' ', ""),
+                proto,
+                allow: r.act.as_deref() == Some("Allow"),
+                local_only: from.eq_ignore_ascii_case("LocalSubnet"),
+            },
+        });
+    }
+    out
+}
+
+/// "# asbrun:1a2b3c4d Minecraft" → ("1a2b3c4d", "Minecraft").
+pub fn parse_ufw_comment(c: &str) -> Option<(String, String)> {
+    let rest = c.trim().trim_start_matches('#').trim().strip_prefix("asbrun:")?;
+    let (id, name) = rest.split_once(' ').unwrap_or((rest, ""));
+    (!id.is_empty()).then(|| (id.to_string(), name.trim().to_string()))
+}
+
+/// The private IPv4 ranges a "local network only" ufw rule allows from.
+pub const UFW_LOCAL: [&str; 3] = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"];
+
+/// `ufw status numbered` → Asbrun's rules, and the rule numbers of each id
+/// (highest first, ready for deleting).
+pub fn parse_ufw_numbered(out: &str) -> (Vec<PortRule>, Vec<(String, Vec<u32>)>) {
+    let mut rules: Vec<PortRule> = Vec::new();
+    let mut nums: Vec<(String, Vec<u32>)> = Vec::new();
+    for l in out.lines() {
+        let Some(rest) = l.trim_start().strip_prefix('[') else { continue };
+        let Some((n, body)) = rest.split_once(']') else { continue };
+        let Ok(n) = n.trim().parse::<u32>() else { continue };
+        let cols: Vec<&str> = body.split("  ").map(str::trim).filter(|s| !s.is_empty()).collect();
+        let Some((id, name)) = cols.iter().find_map(|c| c.starts_with('#').then(|| parse_ufw_comment(c)).flatten()) else { continue };
+        match nums.iter_mut().find(|(i, _)| *i == id) {
+            Some((_, v)) => v.push(n),
+            None => nums.push((id.clone(), vec![n])),
+        }
+        if cols.len() < 3 || cols[0].contains("(v6)") {
+            continue;
+        }
+        let (ports, proto) = cols[0].split_once('/').unwrap_or((cols[0], ""));
+        let proto = match proto {
+            "tcp" => Proto::Tcp,
+            "udp" => Proto::Udp,
+            _ => continue,
+        };
+        let local_only = cols[2] != "Anywhere";
+        match rules.iter_mut().find(|r| r.id == id) {
+            Some(r) => {
+                if r.spec.proto != proto {
+                    r.spec.proto = Proto::Both;
+                }
+            }
+            None => rules.push(PortRule {
+                id: id.clone(),
+                spec: PortSpec { name, ports: ports.replace(':', "-"), proto, allow: cols[1].starts_with("ALLOW"), local_only },
+            }),
+        }
+    }
+    for (_, v) in &mut nums {
+        v.sort_unstable_by(|a, b| b.cmp(a));
+    }
+    (rules, nums)
 }
 
 /// Finds the app the user means (CLI): `node`, `node.exe`, `Spotify`, an
@@ -494,7 +759,10 @@ pub fn parse_ufw(out: &str) -> Status {
             None if spec.chars().next().is_some_and(|c| c.is_ascii_digit()) => (spec.to_string(), String::new()),
             None => (String::new(), String::new()),
         };
-        let name = label.map(str::to_string).unwrap_or_else(|| if ports.is_empty() { spec.to_string() } else { t!("Port {}", "Port {}", ports.replace(':', "-")) });
+        let mut name = label.map(str::to_string).unwrap_or_else(|| if ports.is_empty() { spec.to_string() } else { t!("Port {}", "Port {}", ports.replace(':', "-")) });
+        if let Some((_, n)) = cols.get(3).and_then(|c| parse_ufw_comment(c)) {
+            name = format!("{PORT_PREFIX}{n}");
+        }
         let from = cols[2];
         rules.push(Rule {
             name,
@@ -615,6 +883,51 @@ mod tests {
         assert_eq!(mac.rules[0].target.as_deref(), Some("/Applications/Spotify.app"));
         assert_eq!(mac.rules[1].target, None);
         assert_eq!(find_target(&mac, "spotify", true).unwrap(), "/Applications/Spotify.app");
+    }
+
+    #[test]
+    fn port_input() {
+        crate::i18n::set_lang(crate::Lang::En);
+        assert_eq!(parse_ports(" 80, 443 ,8000-8010").unwrap(), "80,443,8000-8010");
+        assert_eq!(parse_ports("25565").unwrap(), "25565");
+        assert_eq!(parse_ports("6000:6010").unwrap(), "6000-6010");
+        for bad in ["", "0", "65536", "80,", "a", "10-5", "80-80", "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16"] {
+            assert!(parse_ports(bad).is_err(), "{bad}");
+        }
+        assert!(parse_ports("1,2,3,4,5,6,7,8,9,10,11,12,13,14,15").is_ok());
+        assert_eq!(clean_rule_name("  ", "80").unwrap(), "Port 80");
+        assert_eq!(clean_rule_name(" Minecraft ", "80").unwrap(), "Minecraft");
+        assert!(clean_rule_name("a'b", "80").is_err());
+        assert!(clean_rule_name("a#b", "80").is_err());
+        assert_eq!(new_rule_id().len(), 8);
+    }
+
+    #[test]
+    fn windows_port_rules() {
+        let j = r#"[{"id":"Asbrun-1a2b-tcp","name":"Asbrun: Game","act":"Allow","proto":"TCP","ports":"25565","from":"LocalSubnet"},
+                   {"id":"Asbrun-1a2b-udp","name":"Asbrun: Game","act":"Allow","proto":"UDP","ports":"25565","from":"LocalSubnet"},
+                   {"id":"Asbrun-9f-udp","name":"Asbrun: Port 5353","act":"Block","proto":"UDP","ports":"5353","from":"Any"}]"#;
+        let r = parse_windows_ports(j);
+        assert_eq!(r.len(), 2);
+        assert_eq!(r[0].id, "Asbrun-1a2b");
+        assert_eq!(r[0].spec, PortSpec { name: "Game".into(), ports: "25565".into(), proto: Proto::Both, allow: true, local_only: true });
+        assert!(!r[1].spec.allow && !r[1].spec.local_only && r[1].spec.proto == Proto::Udp);
+        assert_eq!(parse_windows_ports(r#"{"id":"Asbrun-x-tcp","name":"Asbrun: A","act":"Allow","proto":"TCP","ports":"80, 443","from":"Any"}"#)[0].spec.ports, "80,443");
+        assert!(parse_windows_ports("").is_empty());
+    }
+
+    #[test]
+    fn ufw_port_rules() {
+        let out = "Status: active\n\n     To                         Action      From\n     --                         ------      ----\n[ 1] 22/tcp                     ALLOW IN    Anywhere\n[ 2] 25565/tcp                  ALLOW IN    10.0.0.0/8                 # asbrun:1a2b Minecraft server\n[ 3] 25565/tcp                  ALLOW IN    192.168.0.0/16             # asbrun:1a2b Minecraft server\n[ 4] 25565/udp                  ALLOW IN    10.0.0.0/8                 # asbrun:1a2b Minecraft server\n[ 5] 8000:8010/tcp              DENY IN     Anywhere                   # asbrun:9f Dev\n[ 6] 8000:8010/tcp (v6)         DENY IN     Anywhere (v6)              # asbrun:9f Dev\n";
+        let (rules, nums) = parse_ufw_numbered(out);
+        assert_eq!(rules.len(), 2);
+        assert_eq!(rules[0].spec, PortSpec { name: "Minecraft server".into(), ports: "25565".into(), proto: Proto::Both, allow: true, local_only: true });
+        assert_eq!(rules[1].spec, PortSpec { name: "Dev".into(), ports: "8000-8010".into(), proto: Proto::Tcp, allow: false, local_only: false });
+        assert_eq!(nums, vec![("1a2b".to_string(), vec![4, 3, 2]), ("9f".to_string(), vec![6, 5])]);
+        // Asbrun's rules don't show up again among the app and feature groups.
+        let s = parse_ufw("Status: active\n\nTo                         Action      From\n--                         ------      ----\n25565/tcp                  ALLOW IN    10.0.0.0/8                 # asbrun:1a2b Minecraft\n22/tcp                     ALLOW IN    Anywhere\n");
+        assert_eq!(s.rules[0].name, "Asbrun: Minecraft");
+        assert_eq!(groups(&s.rules, true).len(), 1);
     }
 
     #[test]

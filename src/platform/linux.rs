@@ -1077,6 +1077,54 @@ pub fn firewall_app_on(_app: &str, _ids: &[String]) -> Result<()> {
     Err(firewall_read_only())
 }
 
+fn need_ufw() -> Result<()> {
+    if !exists("ufw") {
+        bail!(
+            "{}",
+            crate::ts(
+                "Port rules need ufw. Asbrun doesn't change firewalld or plain nftables/iptables rules.",
+                "Port kuralları için ufw gerekir. Asbrun firewalld veya düz nftables/iptables kurallarını değiştirmez."
+            )
+        );
+    }
+    Ok(())
+}
+
+/// Port rules Asbrun added to ufw (marked with an `asbrun:` comment).
+pub fn firewall_port_rules() -> Result<Vec<crate::firewall::PortRule>> {
+    if !exists("ufw") {
+        return Ok(Vec::new());
+    }
+    Ok(crate::firewall::parse_ufw_numbered(&run("ufw", &["status", "numbered"])?).0)
+}
+
+/// Adds ufw rules for `spec`: one per protocol and source (the private
+/// ranges for "local network only"), each with the `asbrun:<id> <name>` comment.
+pub fn firewall_port_add(id: &str, spec: &crate::firewall::PortSpec) -> Result<()> {
+    need_ufw()?;
+    let comment = format!("asbrun:{id} {}", spec.name);
+    let ports = spec.ports.replace('-', ":");
+    let sources: Vec<&str> = if spec.local_only { crate::firewall::UFW_LOCAL.to_vec() } else { vec!["any"] };
+    for p in spec.proto.parts() {
+        for src in &sources {
+            run("ufw", &[if spec.allow { "allow" } else { "deny" }, "proto", p, "from", src, "to", "any", "port", &ports, "comment", &comment])?;
+        }
+    }
+    Ok(())
+}
+
+/// Deletes every ufw rule with this Asbrun id, highest number first.
+pub fn firewall_port_remove(id: &str) -> Result<()> {
+    need_ufw()?;
+    let (_, nums) = crate::firewall::parse_ufw_numbered(&run("ufw", &["status", "numbered"])?);
+    for (_, list) in nums.into_iter().filter(|(i, _)| i == id) {
+        for n in list {
+            run("ufw", &["--force", "delete", &n.to_string()])?;
+        }
+    }
+    Ok(())
+}
+
 /// Which adapter carries internet traffic (a route lookup for public
 /// addresses, nothing is sent) and whether DNS over TLS is on (read-only).
 pub fn privacy_routes() -> Result<crate::privacy::Routes> {

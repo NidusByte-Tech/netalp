@@ -701,6 +701,31 @@ pub fn firewall_app_on(app: &str, _ids: &[String]) -> Result<()> {
     run("/usr/libexec/ApplicationFirewall/socketfilterfw", &["--unblockapp", app]).map(|_| ())
 }
 
+fn no_port_rules() -> anyhow::Error {
+    anyhow::anyhow!(
+        "{}",
+        crate::ts(
+            "The macOS application firewall has no port rules; it allows or blocks apps.",
+            "macOS uygulama güvenlik duvarında port kuralı yoktur; uygulamalara izin verir ya da engeller."
+        )
+    )
+}
+
+/// Not supported on macOS.
+pub fn firewall_port_rules() -> Result<Vec<crate::firewall::PortRule>> {
+    Ok(Vec::new())
+}
+
+/// Not supported on macOS.
+pub fn firewall_port_add(_id: &str, _spec: &crate::firewall::PortSpec) -> Result<()> {
+    Err(no_port_rules())
+}
+
+/// Not supported on macOS.
+pub fn firewall_port_remove(_id: &str) -> Result<()> {
+    Err(no_port_rules())
+}
+
 /// Which adapter carries internet traffic (a route lookup for public
 /// addresses, nothing is sent). Encrypted DNS profiles aren't read.
 pub fn privacy_routes() -> Result<crate::privacy::Routes> {

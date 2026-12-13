@@ -79,7 +79,7 @@ Commands that only read work without administrator rights. Commands that change 
 | `status`, `wifi`, `backup`, `restore` | `live`, `connections`, `ethernet`, `devices`, `adapters` |
 | `check --fix` | `history`, `usage` (and their subcommands) |
 | `hosts add\|remove\|off\|on\|restore` | `hosts` (listing) |
-| `firewall off\|on` | `firewall` (listing) |
+| `firewall off\|on`, `firewall port add\|set\|remove` | `firewall` (listing), `firewall port list` |
 | | `about`, `licenses` |
 
 - **Windows:** open Windows Terminal or PowerShell with *Run as administrator*.
@@ -94,6 +94,7 @@ Some commands are hard to undo by accident, so they ask first:
 
 - `hosts add`, `hosts remove`, `hosts off`, `hosts on`, `hosts restore`
 - `firewall off`, `firewall on`
+- `firewall port add`, `firewall port set`, `firewall port remove`
 - `history off`, `history clear`
 - each fix that `check --fix` offers
 
@@ -163,6 +164,7 @@ Command-line mistakes (an unknown command, a missing argument) are reported with
 | `asbrun devices` | Devices this computer has seen on the local network |
 | `asbrun hosts [add\|remove\|off\|on\|restore]` | List or change the hosts file |
 | `asbrun firewall [off\|on <app>]` | Firewall state and rules; turn an app off or on |
+| `asbrun firewall port [list\|add\|set\|remove]` | Port rules Asbrun added (Windows, Linux with ufw) |
 | `asbrun about` | Version, license and links |
 | `asbrun licenses` | Asbrun's license and third-party notices |
 
@@ -596,7 +598,7 @@ If saving fails on Windows, security software may be protecting the file, or it 
 
 ### `asbrun firewall`
 
-Without a subcommand, shows whether the firewall is on for the network in use (per profile on Windows), and the enabled rules for incoming connections, merged per app, in "Allowed in" and "Blocked" lists. On Windows it also lists the apps Asbrun turned off.
+Without a subcommand, shows whether the firewall is on for the network in use (per profile on Windows), and the enabled rules for incoming connections, merged per app, in "Allowed in" and "Blocked" lists. On Windows it also lists the apps Asbrun turned off, and on Windows and Linux with ufw the port rules Asbrun added.
 
 ```console
 $ asbrun firewall
@@ -631,8 +633,56 @@ $ sudo asbrun firewall on Spotify
 
 **Linux**
 
-- Read-only: Asbrun reads ufw or firewalld but doesn't change their rules. `firewall off`/`on` explain which tool to use instead, for example `sudo ufw deny <port>`.
+- App rules are read-only: Asbrun reads ufw or firewalld but doesn't change their rules. `firewall off`/`on` explain which tool to use instead.
+- With ufw, Asbrun can add port rules; see [`asbrun firewall port`](#asbrun-firewall-port).
 - Other setups (plain nftables or iptables) aren't read.
+
+### `asbrun firewall port`
+
+Adds rules for incoming connections to ports, and changes or deletes the ones Asbrun added. Works on Windows and on Linux with ufw. macOS's application firewall has no port rules, and Asbrun doesn't change firewalld.
+
+| Subcommand | What it does |
+|---|---|
+| `firewall port` or `firewall port list` | List the port rules Asbrun added, numbered. |
+| `firewall port add <ports>` | Add a rule. |
+| `firewall port set <no>` | Change rule `<no>`; only the options you give change. |
+| `firewall port remove <no>` | Delete rule `<no>`. |
+
+`<ports>` (and `--port` for `set`) is one port, a list or a range: `25565`, `80,443`, `8000-8010`. Ports go from 1 to 65535, with at most 15 in one rule; a range counts as two. `<no>` is the number `firewall port list` shows.
+
+Options for `add`; without them a rule **allows TCP from the local network only**:
+
+| Option | Meaning |
+|---|---|
+| `--name <text>` | Name in the list, up to 60 characters, without quotes or `#`. Default: `Port <ports>`. |
+| `--udp`, `--both` | UDP, or both TCP and UDP, instead of TCP. |
+| `--block` | Block instead of allow. |
+| `--anywhere` | From any address instead of only the local network. |
+
+`set` takes `--port`, `--name`, `--tcp`/`--udp`/`--both`, `--allow`/`--block` and `--local`/`--anywhere`.
+
+```console
+> asbrun firewall port add 25565 --name "Game server"       # Windows, as administrator
+> asbrun firewall port add 5353 --udp --block --anywhere
+> asbrun firewall port list
+> asbrun firewall port set 1 --port 25566
+> asbrun firewall port remove 2
+$ sudo asbrun firewall port add 8000-8010 --both           # Linux (ufw)
+```
+
+Allowing a port from anywhere opens it to every network, and the question says so. Your router still has to forward the port for the internet to reach it.
+
+**Windows**
+
+- Rules go in the **Asbrun** rule group, one per protocol, for every network profile. "Local network only" uses Windows's *Local subnet* address.
+- Asbrun lists, changes and deletes only rules in that group; it finds them in the firewall itself, so no file is written.
+- `set` deletes the old rule and adds the new one with the same id.
+
+**Linux (ufw)**
+
+- Each rule carries the ufw comment `asbrun:<id> <name>`, which is how Asbrun finds its own rules.
+- ufw has no "local network" address, so "local network only" adds one rule per private range: `10.0.0.0/8`, `172.16.0.0/12` and `192.168.0.0/16`.
+- ufw must be on (`sudo ufw enable`) for the rules to have an effect.
 
 ---
 

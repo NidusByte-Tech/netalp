@@ -182,6 +182,74 @@ enum FirewallCmd {
         /// App as `asbrun firewall` lists it
         app: String,
     },
+    /// List, add, change or delete the port rules Asbrun added (Windows, Linux with ufw)
+    Port {
+        #[command(subcommand)]
+        action: Option<PortCmd>,
+    },
+}
+
+#[derive(Subcommand)]
+enum PortCmd {
+    /// List the port rules Asbrun added, with their numbers
+    List,
+    /// Add a rule for incoming connections to one or more ports
+    Add {
+        /// Port, list or range: 25565, 80,443 or 8000-8010
+        ports: String,
+        /// Name shown in the list (default: "Port <ports>")
+        #[arg(long)]
+        name: Option<String>,
+        /// UDP instead of TCP
+        #[arg(long, conflicts_with = "both")]
+        udp: bool,
+        /// Both TCP and UDP
+        #[arg(long)]
+        both: bool,
+        /// Block instead of allow
+        #[arg(long)]
+        block: bool,
+        /// From anywhere instead of only the local network
+        #[arg(long)]
+        anywhere: bool,
+    },
+    /// Change a rule Asbrun added (only what you give changes)
+    Set {
+        /// Number from `asbrun firewall port list`
+        no: usize,
+        /// New port, list or range
+        #[arg(long)]
+        port: Option<String>,
+        /// New name
+        #[arg(long)]
+        name: Option<String>,
+        /// TCP only
+        #[arg(long, conflicts_with_all = ["udp", "both"])]
+        tcp: bool,
+        /// UDP only
+        #[arg(long, conflicts_with = "both")]
+        udp: bool,
+        /// Both TCP and UDP
+        #[arg(long)]
+        both: bool,
+        /// Allow
+        #[arg(long, conflicts_with = "block")]
+        allow: bool,
+        /// Block
+        #[arg(long)]
+        block: bool,
+        /// Only from the local network
+        #[arg(long, conflicts_with = "anywhere")]
+        local: bool,
+        /// From anywhere
+        #[arg(long)]
+        anywhere: bool,
+    },
+    /// Delete a rule Asbrun added
+    Remove {
+        /// Number from `asbrun firewall port list`
+        no: usize,
+    },
 }
 
 impl Cmd {
@@ -461,11 +529,107 @@ fn history_command(action: Option<HistoryCmd>, yes: bool) {
     }
 }
 
+fn port_list_text(rules: &[asbrun::firewall::PortRule]) -> String {
+    if rules.is_empty() {
+        return asbrun::ts("Asbrun hasn't added any port rules. Add one with: asbrun firewall port add <port>", "Asbrun henüz port kuralı eklemedi. Eklemek için: asbrun firewall port add <port>").to_string() + "\n";
+    }
+    let mut out = String::new();
+    for (i, r) in rules.iter().enumerate() {
+        let act = if r.spec.allow { asbrun::ts("allow", "izin") } else { asbrun::ts("block", "engel") };
+        out.push_str(&format!("  {:>2}  {:<30} {:<6} {}\n", i + 1, r.spec.name, act, r.detail()));
+    }
+    out
+}
+
+fn port_command(action: PortCmd, yes: bool) {
+    use asbrun::firewall::{self, PortSpec, Proto};
+    if !firewall::ports_supported() {
+        // macOS, or Linux without ufw: the platform says why.
+        let probe = PortSpec { name: String::new(), ports: String::new(), proto: Proto::Tcp, allow: true, local_only: true };
+        fail(asbrun::platform::firewall_port_add("", &probe).map_or_else(|e| format!("{e:#}"), |_| String::new()));
+    }
+    let rules = firewall::port_rules().unwrap_or_else(|e| fail(format!("{e:#}")));
+    let pick = |no: usize| rules.get(no.wrapping_sub(1)).cloned().unwrap_or_else(|| fail(asbrun::t!("There's no port rule {no} (see: asbrun firewall port list).", "{no} numaralı port kuralı yok (bkz. asbrun firewall port list).")));
+    let show = |s: &PortSpec| {
+        let act = if s.allow { asbrun::ts("allow", "izin ver") } else { asbrun::ts("block", "engelle") };
+        format!("{} · {act} · {}", s.name, firewall::PortRule { id: String::new(), spec: s.clone() }.detail())
+    };
+    let (title, question, work): (String, String, Box<dyn FnOnce() -> anyhow::Result<String>>) = match action {
+        PortCmd::List => return print_out(&port_list_text(&rules)),
+        PortCmd::Add { ports, name, udp, both, block, anywhere } => {
+            let ports = firewall::parse_ports(&ports).unwrap_or_else(|e| fail(format!("{e:#}")));
+            let name = firewall::clean_rule_name(name.as_deref().unwrap_or(""), &ports).unwrap_or_else(|e| fail(format!("{e:#}")));
+            let spec = PortSpec { name, ports, proto: if both { Proto::Both } else if udp { Proto::Udp } else { Proto::Tcp }, allow: !block, local_only: !anywhere };
+            let mut q = asbrun::t!("Add the port rule \"{}\"?", "\"{}\" port kuralı eklensin mi?", show(&spec));
+            if spec.allow && !spec.local_only {
+                q = format!("{}\n{q}", asbrun::ts("This opens the port to connections from any network. If your router doesn't forward it, the internet still can't reach it.", "Bu, portu her ağdan gelen bağlantılara açar. Modeminiz bu portu yönlendirmiyorsa internetten yine erişilemez."));
+            }
+            (asbrun::t!("Firewall: add port rule {}", "Güvenlik duvarı: {} port kuralı ekle", spec.name), q, Box::new(move || firewall::add_port_rule(&spec)))
+        }
+        PortCmd::Set { no, port, name, tcp, udp, both, allow, block, local, anywhere } => {
+            let r = pick(no);
+            let mut spec = r.spec.clone();
+            if let Some(p) = port {
+                spec.ports = firewall::parse_ports(&p).unwrap_or_else(|e| fail(format!("{e:#}")));
+            }
+            if let Some(n) = name {
+                spec.name = firewall::clean_rule_name(&n, &spec.ports).unwrap_or_else(|e| fail(format!("{e:#}")));
+            }
+            if tcp {
+                spec.proto = Proto::Tcp;
+            } else if udp {
+                spec.proto = Proto::Udp;
+            } else if both {
+                spec.proto = Proto::Both;
+            }
+            if allow || block {
+                spec.allow = allow;
+            }
+            if local || anywhere {
+                spec.local_only = local;
+            }
+            if spec == r.spec {
+                println!("{}", asbrun::ts("Nothing to change. Give what to change, e.g. --port 25566.", "Değişecek bir şey yok. Neyin değişeceğini verin, örn. --port 25566."));
+                return;
+            }
+            let q = asbrun::t!("Change \"{}\" to \"{}\"?", "\"{}\" kuralı \"{}\" olarak değiştirilsin mi?", show(&r.spec), show(&spec));
+            let id = r.id.clone();
+            (asbrun::t!("Firewall: change port rule {}", "Güvenlik duvarı: {} port kuralını değiştir", spec.name), q, Box::new(move || firewall::update_port_rule(&id, &spec)))
+        }
+        PortCmd::Remove { no } => {
+            let r = pick(no);
+            let q = asbrun::t!("Delete the port rule \"{}\"?", "\"{}\" port kuralı silinsin mi?", show(&r.spec));
+            (asbrun::t!("Firewall: delete port rule {}", "Güvenlik duvarı: {} port kuralını sil", r.spec.name), q, Box::new(move || firewall::remove_port_rule(&r.id)))
+        }
+    };
+    require_admin();
+    if !confirm(yes, &question) {
+        return;
+    }
+    match work() {
+        Ok(msg) => {
+            log_event(asbrun::history::Kind::Repair, &title, true, &msg);
+            println!("{msg}\n✅ {}", asbrun::ts("Done.", "Tamamlandı."));
+        }
+        Err(e) => {
+            log_event(asbrun::history::Kind::Repair, &title, false, &format!("{e:#}"));
+            fail(format!("{e:#}"))
+        }
+    }
+}
+
 fn firewall_command(action: Option<FirewallCmd>, yes: bool) {
     use asbrun::firewall;
     let s = firewall::read().unwrap_or_else(|e| fail(format!("{e:#}")));
     let Some(action) = action else {
         let mut out = firewall::report(&s);
+        if firewall::ports_supported() {
+            if let Ok(p) = firewall::port_rules() {
+                if !p.is_empty() {
+                    out.push_str(&format!("\n{} ({}):\n{}", asbrun::ts("Port rules added by Asbrun", "Asbrun'un eklediği port kuralları"), p.len(), port_list_text(&p)));
+                }
+            }
+        }
         let off = firewall::turned_off();
         if !off.is_empty() {
             out.push_str(&format!("\n{} ({}):\n", asbrun::ts("Turned off by Asbrun", "Asbrun'un kapattıkları"), off.len()));
@@ -475,6 +639,9 @@ fn firewall_command(action: Option<FirewallCmd>, yes: bool) {
         }
         return print_out(&out);
     };
+    if let FirewallCmd::Port { action } = action {
+        return port_command(action.unwrap_or(PortCmd::List), yes);
+    }
     if !firewall::CAN_CHANGE {
         // Linux: explains which tool to use.
         fail(format!("{:#}", asbrun::platform::firewall_app_off("").unwrap_err()));
@@ -489,6 +656,7 @@ fn firewall_command(action: Option<FirewallCmd>, yes: bool) {
             };
             (t.unwrap_or_else(|| fail(asbrun::t!("Asbrun didn't turn off '{app}' (see: asbrun firewall).", "'{app}' Asbrun tarafından kapatılmadı (bkz. asbrun firewall)."))), true)
         }
+        FirewallCmd::Port { .. } => unreachable!("handled above"),
     };
     require_admin();
     let name = firewall::target_name(&target);

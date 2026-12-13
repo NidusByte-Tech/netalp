@@ -20,6 +20,9 @@
 //! pub fn firewall() -> anyhow::Result<crate::firewall::Status>; // firewall state, inbound rules
 //! pub fn firewall_app_off(app: &str) -> anyhow::Result<Vec<String>>; // stop an app's incoming connections; ids to undo
 //! pub fn firewall_app_on(app: &str, ids: &[String]) -> anyhow::Result<()>; // undo firewall_app_off
+//! pub fn firewall_port_rules() -> anyhow::Result<Vec<crate::firewall::PortRule>>; // port rules Asbrun added
+//! pub fn firewall_port_add(id: &str, spec: &crate::firewall::PortSpec) -> anyhow::Result<()>;
+//! pub fn firewall_port_remove(id: &str) -> anyhow::Result<()>; // only rules with Asbrun's id
 //! pub fn privacy_routes() -> anyhow::Result<crate::privacy::Routes>; // internet route per family, encrypted DNS
 //! ```
 //! Returned `String` is a human-readable log of what was done.
