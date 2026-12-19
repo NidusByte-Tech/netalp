@@ -1,21 +1,20 @@
 //! App state, the window shell (title bar, sidebar, page area) and the
 //! background job runner shared by all pages.
 
-use asbrun::history::Kind as HistKind;
-use crate::icons::{Glyph, Icon, Logo};
+use netalp::history::Kind as HistKind;
+use crate::icons::{Emblem, Glyph, Icon, Wordmark};
 use crate::pages;
 use crate::shell::WindowCtl;
 use crate::style::CSS;
 use crate::worker;
-use asbrun::backup::{self, NetworkBackup};
-use asbrun::diagnose::Check;
-use asbrun::settings::ThemeChoice;
-use asbrun::adapters::Adapter;
-use asbrun::wifi::WifiScan;
-use asbrun::{i18n, t, ts, Action, Lang};
+use netalp::backup::{self, NetworkBackup};
+use netalp::diagnose::Check;
+use netalp::settings::ThemeChoice;
+use netalp::adapters::Adapter;
+use netalp::wifi::WifiScan;
+use netalp::{i18n, t, ts, Action, Lang};
 use crate::ui::*;
 use std::time::Duration;
-use winit::window::ResizeDirection;
 
 // ------------------------------------------------------------------ pages
 
@@ -75,7 +74,7 @@ impl Page {
         }
     }
 
-    /// Debug builds: `ASBRUN_DEV_PAGE=<key>` opens this page first.
+    /// Debug builds: `NETALP_DEV_PAGE=<key>` opens this page first.
     pub fn from_key(k: &str) -> Option<Page> {
         Some(match k {
             "overview" => Page::Overview,
@@ -151,9 +150,9 @@ pub struct Toast {
 pub struct SpeedState {
     pub running: bool,
     /// Results so far while a test runs.
-    pub live: Option<asbrun::speedtest::Results>,
+    pub live: Option<netalp::speedtest::Results>,
     /// The last finished test.
-    pub results: Option<asbrun::speedtest::Results>,
+    pub results: Option<netalp::speedtest::Results>,
     pub error: Option<String>,
     pub at: Option<String>,
 }
@@ -165,7 +164,7 @@ pub struct BenchState {
     pub done: usize,
     pub total: usize,
     /// Ranked results of the last finished run.
-    pub results: Option<Vec<asbrun::dnsbench::Outcome>>,
+    pub results: Option<Vec<netalp::dnsbench::Outcome>>,
     pub error: Option<String>,
     pub at: Option<String>,
 }
@@ -192,7 +191,7 @@ pub struct ProbeRun {
     /// Ping: planned count; `replies` fills up as answers arrive.
     pub count: usize,
     pub replies: Vec<Option<f64>>,
-    pub hops: Vec<asbrun::probe::Hop>,
+    pub hops: Vec<netalp::probe::Hop>,
     pub error: Option<String>,
     pub done: bool,
     pub at: String,
@@ -216,8 +215,8 @@ pub struct Pal {
     pub panel: &'static str,
 }
 
-const LIGHT: Pal = Pal { text: "#141413", muted: "#55534E", faint: "#6A6761", panel: "#F5F3EE" };
-const DARK: Pal = Pal { text: "#F1EFEA", muted: "#B4B1AA", faint: "#94918A", panel: "#181817" };
+const LIGHT: Pal = Pal { text: "#072043", muted: "#3F5270", faint: "#55667F", panel: "#EDF1F7" };
+const DARK: Pal = Pal { text: "#EDF1F7", muted: "#AEB9C9", faint: "#8F9BAD", panel: "#111A27" };
 
 /// Shared app state. Every field is a signal, so the struct is `Copy`.
 #[derive(Clone, Copy)]
@@ -246,15 +245,15 @@ pub struct Ui {
     pub adapters_loading: Signal<bool>,
     pub adapters_at: Signal<Option<String>>,
     /// Local devices (Networks › Local devices); None until first read.
-    pub devices: Signal<Option<Result<asbrun::devices::Lan, String>>>,
+    pub devices: Signal<Option<Result<netalp::devices::Lan, String>>>,
     pub devices_loading: Signal<bool>,
     pub devices_at: Signal<Option<String>>,
     /// Wired adapters (Networks › Ethernet).
-    pub ethernet: Signal<Option<Result<Vec<asbrun::ethernet::Link>, String>>>,
+    pub ethernet: Signal<Option<Result<Vec<netalp::ethernet::Link>, String>>>,
     pub ethernet_loading: Signal<bool>,
     pub ethernet_at: Signal<Option<String>>,
     /// Counter changes of the last 10-second watch: (adapter name, change).
-    pub ethernet_watch: Signal<Option<(String, asbrun::ethernet::Counters)>>,
+    pub ethernet_watch: Signal<Option<(String, netalp::ethernet::Counters)>>,
     pub ethernet_watching: Signal<bool>,
     /// Bumped when the saved history changes (Usage, History pages).
     pub history_rev: Signal<u64>,
@@ -274,10 +273,10 @@ pub fn dev_flag(name: &str) -> bool {
     cfg!(debug_assertions) && std::env::var(name).is_ok_and(|v| v == "1")
 }
 
-/// Debug builds only: `ASBRUN_DEV_SCREENSHOT=1` shows sample data everywhere
+/// Debug builds only: `NETALP_DEV_SCREENSHOT=1` shows sample data everywhere
 /// so screenshots never contain real network details.
 pub fn screenshot_mode() -> bool {
-    dev_flag("ASBRUN_DEV_SCREENSHOT")
+    dev_flag("NETALP_DEV_SCREENSHOT")
 }
 
 fn dev_var(name: &str) -> Option<String> {
@@ -333,10 +332,10 @@ impl Ui {
     /// Adds to the Activity log, and to the saved history when it is on.
     pub fn push_log(mut self, kind: HistKind, title: String, ok: bool, detail: String) {
         let detail = clean(&detail);
-        if kind != HistKind::Private && asbrun::history::enabled() {
+        if kind != HistKind::Private && netalp::history::enabled() {
             let (t, d) = (title.clone(), detail.clone());
             spawn(async move {
-                let _ = worker::blocking(move || asbrun::history::add_event(kind, &t, ok, &d)).await;
+                let _ = worker::blocking(move || netalp::history::add_event(kind, &t, ok, &d)).await;
                 *self.history_rev.write() += 1;
             });
         }
@@ -347,8 +346,8 @@ impl Ui {
     pub fn set_history(mut self, on: bool) {
         spawn(async move {
             let _ = worker::blocking(move || {
-                asbrun::history::set_enabled(on);
-                asbrun::history::start_recording();
+                netalp::history::set_enabled(on);
+                netalp::history::start_recording();
             })
             .await;
             *self.history_rev.write() += 1;
@@ -357,7 +356,7 @@ impl Ui {
 
     pub fn clear_history(mut self) {
         spawn(async move {
-            let _ = worker::blocking(asbrun::history::clear).await;
+            let _ = worker::blocking(netalp::history::clear).await;
             *self.history_rev.write() += 1;
         });
     }
@@ -417,14 +416,14 @@ impl Ui {
         spawn(async move {
             let got = worker::blocking(|| {
                 let current = if screenshot_mode() { Ok(sample_settings()) } else { backup::capture().map_err(|e| format!("{e:#}")) };
-                let checks = if screenshot_mode() { sample_checks() } else { asbrun::diagnose::run(current.as_ref().ok()) };
+                let checks = if screenshot_mode() { sample_checks() } else { netalp::diagnose::run(current.as_ref().ok()) };
                 (current, checks)
             })
             .await;
             self.checking.set(false);
             match got {
                 Ok((current, checks)) => {
-                    let problems = checks.iter().filter(|c| c.state == asbrun::diagnose::State::Problem).count();
+                    let problems = checks.iter().filter(|c| c.state == netalp::diagnose::State::Problem).count();
                     let detail = checks.iter().map(|c| format!("{:?}  {} — {}", c.state, c.title, c.detail)).collect::<Vec<_>>().join("\n");
                     self.push_log(HistKind::Test, t!("Smart repair checks: {problems} problems", "Akıllı onarım kontrolleri: {problems} sorun"), true, detail);
                     self.current.set(Some(current));
@@ -458,21 +457,21 @@ impl Ui {
         }
         self.wifi.set(WifiState::Scanning);
         spawn(async move {
-            let demo = dev_flag("ASBRUN_DEV_WIFI_DEMO") || screenshot_mode();
+            let demo = dev_flag("NETALP_DEV_WIFI_DEMO") || screenshot_mode();
             let got = worker::blocking(move || {
                 if demo {
                     std::thread::sleep(Duration::from_millis(600));
-                    return Ok(Some(asbrun::wifi::demo_scan()));
+                    return Ok(Some(netalp::wifi::demo_scan()));
                 }
-                asbrun::wifi::scan().map_err(|e| format!("{e:#}"))
+                netalp::wifi::scan().map_err(|e| format!("{e:#}"))
             })
             .await
             .and_then(|r| r);
             let title = ts("Wi-Fi scan", "Wi-Fi taraması").to_string();
             let state = match got {
                 Ok(Some(scan)) => {
-                    let rec = asbrun::wifi::recommend(&scan);
-                    self.push_log(HistKind::Private, title, true, asbrun::wifi::report(&scan, &rec));
+                    let rec = netalp::wifi::recommend(&scan);
+                    self.push_log(HistKind::Private, title, true, netalp::wifi::report(&scan, &rec));
                     WifiState::Ready(Box::new(scan))
                 }
                 Ok(None) => {
@@ -500,9 +499,9 @@ impl Ui {
             let demo = screenshot_mode();
             let got = worker::blocking(move || {
                 if demo {
-                    return Ok(asbrun::adapters::demo());
+                    return Ok(netalp::adapters::demo());
                 }
-                asbrun::adapters::read().map_err(|e| format!("{e:#}"))
+                netalp::adapters::read().map_err(|e| format!("{e:#}"))
             })
             .await
             .and_then(|r| r)
@@ -539,15 +538,15 @@ impl Ui {
             let set = |f: &mut dyn FnMut(&mut ProbeRun)| f(&mut theirs.lock().unwrap_or_else(|e| e.into_inner()));
             let target = theirs.lock().unwrap_or_else(|e| e.into_inner()).target.clone();
             let res = (|| -> Result<(), String> {
-                let ip = if demo { std::net::IpAddr::from([1, 1, 1, 1]) } else { asbrun::probe::resolve(&target).map_err(|e| format!("{e:#}"))? };
+                let ip = if demo { std::net::IpAddr::from([1, 1, 1, 1]) } else { netalp::probe::resolve(&target).map_err(|e| format!("{e:#}"))? };
                 set(&mut |r| r.ip = Some(ip));
                 if demo {
                     demo_probe(kind, count, &cancel, &mut |r| set(&mut |run| *run = ProbeRun { target: run.target.clone(), ip: run.ip, count: run.count, at: run.at.clone(), ..r.clone() }));
                     return Ok(());
                 }
                 match kind {
-                    ProbeKind::Ping => asbrun::probe::ping(ip, count, &cancel, &mut |_, reply| set(&mut |r| r.replies.push(reply))),
-                    ProbeKind::Trace => asbrun::probe::trace(ip, &cancel, &mut |hop| set(&mut |r| r.hops.push(hop.clone()))),
+                    ProbeKind::Ping => netalp::probe::ping(ip, count, &cancel, &mut |_, reply| set(&mut |r| r.replies.push(reply))),
+                    ProbeKind::Trace => netalp::probe::trace(ip, &cancel, &mut |hop| set(&mut |r| r.hops.push(hop.clone()))),
                 }
                 .map_err(|e| format!("{e:#}"))
             })();
@@ -582,7 +581,7 @@ impl Ui {
     }
 
     /// Runs the DNS benchmark against the current DNS server and the
-    /// providers Asbrun can switch to. Only DNS lookups of popular names are sent.
+    /// providers Netalp can switch to. Only DNS lookups of popular names are sent.
     pub fn start_bench(mut self) {
         use std::sync::atomic::AtomicBool;
         use std::sync::{Arc, Mutex};
@@ -598,7 +597,7 @@ impl Ui {
             b.error = None;
         });
         // (done, total, finished result)
-        type Shared = (usize, usize, Option<Result<Vec<asbrun::dnsbench::Outcome>, String>>);
+        type Shared = (usize, usize, Option<Result<Vec<netalp::dnsbench::Outcome>, String>>);
         let shared: Arc<Mutex<Shared>> = Arc::new(Mutex::new((0, 0, None)));
         let theirs = shared.clone();
         let demo = screenshot_mode();
@@ -610,16 +609,16 @@ impl Ui {
                     *lock() = (i, total, None);
                     std::thread::sleep(Duration::from_millis(5));
                 }
-                Ok(asbrun::dnsbench::demo())
+                Ok(netalp::dnsbench::demo())
             } else {
-                let servers = asbrun::dnsbench::servers(&asbrun::dnsbench::current_dns());
-                asbrun::dnsbench::run(&servers, &cancel, &mut |d, t| {
+                let servers = netalp::dnsbench::servers(&netalp::dnsbench::current_dns());
+                netalp::dnsbench::run(&servers, &cancel, &mut |d, t| {
                     let mut g = lock();
                     g.0 = d;
                     g.1 = t;
                 })
                 .map(|mut v| {
-                    asbrun::dnsbench::rank(&mut v);
+                    netalp::dnsbench::rank(&mut v);
                     v
                 })
                 .map_err(|e| format!("{e:#}"))
@@ -642,7 +641,7 @@ impl Ui {
                         match res {
                             Ok(_) if stopped => self.bench.with_mut(|b| b.running = false),
                             Ok(v) => {
-                                self.push_log(HistKind::Test, title, true, asbrun::dnsbench::report(&v));
+                                self.push_log(HistKind::Test, title, true, netalp::dnsbench::report(&v));
                                 self.bench.with_mut(|b| {
                                     b.running = false;
                                     b.results = Some(v);
@@ -668,7 +667,7 @@ impl Ui {
     /// Runs the speed test against Cloudflare (speed.cloudflare.com) through
     /// the system curl. Only test traffic is sent; results stay here.
     pub fn start_speed(mut self) {
-        use asbrun::speedtest::Results;
+        use netalp::speedtest::Results;
         use std::sync::atomic::AtomicBool;
         use std::sync::{Arc, Mutex};
         if self.speed.peek().running {
@@ -690,11 +689,11 @@ impl Ui {
             let lock = || theirs.lock().unwrap_or_else(|e| e.into_inner());
             let res = if demo {
                 demo_speed(&cancel, &mut |r| lock().0 = r.clone());
-                Ok(asbrun::speedtest::demo())
+                Ok(netalp::speedtest::demo())
             } else {
-                let res = asbrun::speedtest::run(&cancel, &mut |r| lock().0 = r.clone()).map_err(|e| format!("{e:#}"));
+                let res = netalp::speedtest::run(&cancel, &mut |r| lock().0 = r.clone()).map_err(|e| format!("{e:#}"));
                 if let (Ok(r), false) = (res.as_ref(), cancel.load(std::sync::atomic::Ordering::Relaxed)) {
-                    asbrun::speedtest::save_to_history(r);
+                    netalp::speedtest::save_to_history(r);
                 }
                 res
             };
@@ -716,7 +715,7 @@ impl Ui {
                                 s.live = None;
                             }),
                             Ok(r) => {
-                                self.push_log(HistKind::Test, title, true, asbrun::speedtest::report(&r));
+                                self.push_log(HistKind::Test, title, true, netalp::speedtest::report(&r));
                                 *self.history_rev.write() += 1;
                                 self.speed.with_mut(|s| {
                                     s.running = false;
@@ -769,14 +768,14 @@ impl Ui {
         self.busy.set(Some(title.to_string()));
         spawn(async move {
             let result = worker::blocking(move || -> Result<String, String> {
-                let path = asbrun::hosts::path();
+                let path = netalp::hosts::path();
                 if restore {
-                    asbrun::hosts::restore_original(&path)
+                    netalp::hosts::restore_original(&path)
                 } else {
-                    asbrun::hosts::save(&path, &content)
+                    netalp::hosts::save(&path, &content)
                 }
                 .map_err(|e| format!("{e:#}"))?;
-                let flush = asbrun::platform::flush_dns().unwrap_or_else(|e| format!("{e:#}"));
+                let flush = netalp::platform::flush_dns().unwrap_or_else(|e| format!("{e:#}"));
                 Ok(format!("{}\n{flush}", path.display()))
             })
             .await
@@ -806,9 +805,9 @@ impl Ui {
             let demo = screenshot_mode();
             let got = worker::blocking(move || {
                 if demo {
-                    return Ok(asbrun::devices::demo());
+                    return Ok(netalp::devices::demo());
                 }
-                asbrun::devices::scan().map_err(|e| format!("{e:#}"))
+                netalp::devices::scan().map_err(|e| format!("{e:#}"))
             })
             .await
             .and_then(|r| r)
@@ -845,10 +844,10 @@ impl Ui {
             let before = read_ethernet().await;
             worker::sleep(Duration::from_secs(if screenshot_mode() { 1 } else { 10 })).await;
             let after = read_ethernet().await;
-            let find = |r: &Result<Vec<asbrun::ethernet::Link>, String>| r.as_ref().ok().and_then(|v| v.iter().find(|l| l.name == name).cloned());
+            let find = |r: &Result<Vec<netalp::ethernet::Link>, String>| r.as_ref().ok().and_then(|v| v.iter().find(|l| l.name == name).cloned());
             if let (Some(b), Some(a)) = (find(&before), find(&after)) {
                 let diff = a.counters.since(&b.counters);
-                self.push_log(HistKind::Test, ts("Ethernet check", "Ethernet kontrolü").to_string(), true, asbrun::ethernet::report(&a, Some(&diff)));
+                self.push_log(HistKind::Test, ts("Ethernet check", "Ethernet kontrolü").to_string(), true, netalp::ethernet::report(&a, Some(&diff)));
                 self.ethernet_watch.set(Some((name, diff)));
             }
             self.ethernet.set(Some(after));
@@ -863,7 +862,7 @@ impl Ui {
     }
 
     pub fn open(self, url: &'static str) {
-        if let Err(e) = asbrun::open_url(url) {
+        if let Err(e) = netalp::open_url(url) {
             self.notify(false, format!("{e:#}"));
         }
     }
@@ -891,18 +890,18 @@ fn resolve_dark(choice: ThemeChoice, system_dark: bool) -> bool {
 
 // ------------------------------------------------------------------ sample data (screenshots)
 
-async fn read_ethernet() -> Result<Vec<asbrun::ethernet::Link>, String> {
+async fn read_ethernet() -> Result<Vec<netalp::ethernet::Link>, String> {
     let demo = screenshot_mode();
     worker::blocking(move || {
         if demo {
-            let mut v = asbrun::ethernet::demo();
+            let mut v = netalp::ethernet::demo();
             // Let a watch see some traffic.
             let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
             v[0].counters.rx_packets += t % 100_000 * 12;
             v[0].counters.tx_packets += t % 100_000 * 9;
             return Ok(v);
         }
-        asbrun::ethernet::read().map_err(|e| format!("{e:#}"))
+        netalp::ethernet::read().map_err(|e| format!("{e:#}"))
     })
     .await
     .and_then(|r| r)
@@ -919,8 +918,8 @@ fn probe_log(kind: ProbeKind, r: &ProbeRun) -> (String, bool, String) {
         (Some(e), _) => (title, false, clean(e)),
         (None, Some(ip)) => {
             let text = match kind {
-                ProbeKind::Ping => asbrun::probe::ping_report(&r.target, ip, &r.replies),
-                ProbeKind::Trace => asbrun::probe::trace_report(&r.target, ip, &r.hops),
+                ProbeKind::Ping => netalp::probe::ping_report(&r.target, ip, &r.replies),
+                ProbeKind::Trace => netalp::probe::trace_report(&r.target, ip, &r.hops),
             };
             (title, true, text)
         }
@@ -930,9 +929,9 @@ fn probe_log(kind: ProbeKind, r: &ProbeRun) -> (String, bool, String) {
 
 /// Screenshot mode: sample results instead of real packets.
 /// Screenshots: plays the sample results in a couple of seconds.
-fn demo_speed(cancel: &std::sync::atomic::AtomicBool, emit: &mut dyn FnMut(&asbrun::speedtest::Results)) {
-    use asbrun::speedtest::{Phase, Results};
-    let full = asbrun::speedtest::demo();
+fn demo_speed(cancel: &std::sync::atomic::AtomicBool, emit: &mut dyn FnMut(&netalp::speedtest::Results)) {
+    use netalp::speedtest::{Phase, Results};
+    let full = netalp::speedtest::demo();
     let mut r = Results { colo: full.colo.clone(), ..Default::default() };
     let steps = 24;
     for i in 0..steps {
@@ -955,7 +954,7 @@ fn demo_speed(cancel: &std::sync::atomic::AtomicBool, emit: &mut dyn FnMut(&asbr
 }
 
 fn demo_probe(kind: ProbeKind, count: usize, cancel: &std::sync::atomic::AtomicBool, emit: &mut dyn FnMut(&ProbeRun)) {
-    use asbrun::probe::Hop;
+    use netalp::probe::Hop;
     use std::net::IpAddr;
     let mut r = ProbeRun::default();
     match kind {
@@ -994,7 +993,7 @@ fn demo_probe(kind: ProbeKind, count: usize, cancel: &std::sync::atomic::AtomicB
 }
 
 fn sample_settings() -> NetworkBackup {
-    use asbrun::backup::{DnsBackup, ProxyBackup};
+    use netalp::backup::{DnsBackup, ProxyBackup};
     let dns = |name: &str| DnsBackup {
         interface: name.into(),
         servers: Some(vec!["8.8.8.8".into(), "8.8.4.4".into()]),
@@ -1003,14 +1002,14 @@ fn sample_settings() -> NetworkBackup {
     NetworkBackup {
         format: backup::FORMAT,
         created: "2026-12-08 21:36".into(),
-        os: asbrun::third_party::current_platform().into(),
+        os: netalp::third_party::current_platform().into(),
         dns: vec![dns("Ethernet"), dns("Wi-Fi")],
         proxy: ProxyBackup::default(),
     }
 }
 
 fn sample_checks() -> Vec<Check> {
-    use asbrun::diagnose::State;
+    use netalp::diagnose::State;
     let c = |title: &str, state, detail: String, fix| Check { title: title.into(), detail, state, fix };
     vec![
         c(ts("Internet", "İnternet"), State::Ok, t!("Reachable · 14 ms to 1.1.1.1", "Erişilebilir · 14 ms (1.1.1.1)"), None),
@@ -1018,7 +1017,7 @@ fn sample_checks() -> Vec<Check> {
             ts("DNS lookups", "DNS sorguları"),
             State::Problem,
             t!("Took 1840 ms. The DNS server is slow.", "1840 ms sürdü. DNS sunucusu yavaş."),
-            Some(Action::SetDns(asbrun::DnsProvider::Cloudflare)),
+            Some(Action::SetDns(netalp::DnsProvider::Cloudflare)),
         ),
         c(ts("Websites", "Web siteleri"), State::Ok, t!("example.com answers in 22 ms", "example.com 22 ms'de yanıt veriyor"), None),
         c("Proxy", State::Ok, ts("Off", "Kapalı").into(), None),
@@ -1038,12 +1037,12 @@ fn sample_report() -> String {
 pub fn root() -> Element {
     let ctl = use_context::<WindowCtl>();
     let ui = use_context_provider(|| {
-        let theme = dev_var("ASBRUN_DEV_THEME").and_then(|v| ThemeChoice::from_code(&v)).unwrap_or_else(ThemeChoice::load);
-        let page = dev_var("ASBRUN_DEV_PAGE").and_then(|k| Page::from_key(&k)).unwrap_or(Page::Overview);
+        let theme = dev_var("NETALP_DEV_THEME").and_then(|v| ThemeChoice::from_code(&v)).unwrap_or_else(ThemeChoice::load);
+        let page = dev_var("NETALP_DEV_PAGE").and_then(|k| Page::from_key(&k)).unwrap_or(Page::Overview);
         if screenshot_mode() {
-            asbrun::history::use_sample_data();
+            netalp::history::use_sample_data();
         } else {
-            asbrun::history::start_recording();
+            netalp::history::start_recording();
         }
         Ui {
             page: Signal::new(page),
@@ -1089,7 +1088,7 @@ pub fn root() -> Element {
     let dark = (ui.dark)();
     let _ = ui.lang.read();
     let page = (ui.page)();
-    ctl.set_title(&format!("Asbrun — {}", page.title()));
+    ctl.set_title(&format!("Netalp — {}", page.title()));
 
     rsx! {
         style { {CSS} }
@@ -1102,7 +1101,6 @@ pub fn root() -> Element {
                     ToastView {}
                 }
             }
-            Edges {}
         }
     }
 }
@@ -1118,13 +1116,11 @@ fn TitleBar() -> Element {
         (Page::Settings, "gear"),
         (Page::About, "info"),
     ];
-    let max_glyph = if ctl.is_maximized() { "restore" } else { "max" };
-    let (c1, c2, c3) = (ctl.clone(), ctl.clone(), ctl.clone());
+    let (c1, c3) = (ctl.clone(), ctl.clone());
     rsx! {
         div { class: "titlebar",
             div { class: "drag", onmousedown: move |_| ctl.drag(),
-                Logo { size: 18, ink: p.text.to_string(), paper: p.panel.to_string() }
-                span { style: "letter-spacing:.16em;font-weight:700", "ASBRUN" }
+                Wordmark { height: 14, ink: p.text.to_string() }
                 span { class: "where", "· {page.title()}" }
             }
             div { class: "tools",
@@ -1140,9 +1136,6 @@ fn TitleBar() -> Element {
             }
             button { class: "wbtn", aria_label: ts("Minimize", "Simge durumuna küçült"), onclick: move |_| c1.minimize(),
                 Glyph { name: "min", color: p.muted.to_string() }
-            }
-            button { class: "wbtn", aria_label: ts("Maximize", "Ekranı kapla"), onclick: move |_| c2.toggle_maximize(),
-                Glyph { name: max_glyph, color: p.muted.to_string() }
             }
             button { class: "wbtn x", aria_label: ts("Close", "Kapat"), onclick: move |_| c3.close(),
                 Glyph { name: "close", color: p.muted.to_string() }
@@ -1164,7 +1157,7 @@ fn Sidebar() -> Element {
         (None, true) => ts("Checking…", "Kontrol ediliyor…").to_string(),
         _ => ts("Ready", "Hazır").to_string(),
     };
-    let admin = if asbrun::elevate::is_elevated() || screenshot_mode() { ts("Administrator", "Yönetici") } else { ts("Preview", "Önizleme") };
+    let admin = if netalp::elevate::is_elevated() || screenshot_mode() { ts("Administrator", "Yönetici") } else { ts("Preview", "Önizleme") };
     rsx! {
         div { class: "side",
             for g in GROUPS.iter() {
@@ -1232,43 +1225,12 @@ fn ToastView() -> Element {
     }
 }
 
-/// Invisible resize handles along the window edges (no system frame).
-#[component]
-fn Edges() -> Element {
-    let ctl = use_context::<WindowCtl>();
-    let edges = [
-        ("edge edge-n", ResizeDirection::North),
-        ("edge edge-s", ResizeDirection::South),
-        ("edge edge-w", ResizeDirection::West),
-        ("edge edge-e", ResizeDirection::East),
-        ("edge edge-nw", ResizeDirection::NorthWest),
-        ("edge edge-ne", ResizeDirection::NorthEast),
-        ("edge edge-sw", ResizeDirection::SouthWest),
-        ("edge edge-se", ResizeDirection::SouthEast),
-    ];
-    if ctl.is_maximized() {
-        return rsx! {};
-    }
-    rsx! {
-        for (class, dir) in edges {
-            div {
-                key: "{class}",
-                class: "{class}",
-                onmousedown: {
-                    let ctl = ctl.clone();
-                    move |_| ctl.resize(dir)
-                },
-            }
-        }
-    }
-}
-
 // ------------------------------------------------------------------ locked screen
 
 /// Why elevation failed (shown on the locked screen).
 pub static LOCK_REASON: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
-/// Shown when Asbrun runs without administrator rights and couldn't elevate.
+/// Shown when Netalp runs without administrator rights and couldn't elevate.
 pub fn locked_root() -> Element {
     let ctl = use_context::<WindowCtl>();
     let dark = ThemeChoice::load() == ThemeChoice::Dark || (ThemeChoice::load() == ThemeChoice::System && ctl.system_dark());
@@ -1277,13 +1239,13 @@ pub fn locked_root() -> Element {
     let (c1, c2) = (ctl.clone(), ctl.clone());
     let what = if cfg!(windows) {
         ts(
-            "Asbrun changes network settings, which needs administrator rights. Restart it and choose Yes in the prompt.",
-            "Asbrun ağ ayarlarını değiştirir; bunun için yönetici yetkisi gerekir. Yeniden başlatıp istemde Evet'i seçin.",
+            "Netalp changes network settings, which needs administrator rights. Restart it and choose Yes in the prompt.",
+            "Netalp ağ ayarlarını değiştirir; bunun için yönetici yetkisi gerekir. Yeniden başlatıp istemde Evet'i seçin.",
         )
     } else {
         ts(
-            "Asbrun changes network settings, which needs root rights. Restart it and enter your password in the prompt.",
-            "Asbrun ağ ayarlarını değiştirir; bunun için root yetkisi gerekir. Yeniden başlatıp istemde parolanızı girin.",
+            "Netalp changes network settings, which needs root rights. Restart it and enter your password in the prompt.",
+            "Netalp ağ ayarlarını değiştirir; bunun için root yetkisi gerekir. Yeniden başlatıp istemde parolanızı girin.",
         )
     };
     rsx! {
@@ -1291,8 +1253,7 @@ pub fn locked_root() -> Element {
         div { class: if dark { "app dark" } else { "app" },
             div { class: "titlebar",
                 div { class: "drag", onmousedown: move |_| c1.drag(),
-                    Logo { size: 18, ink: p.text.to_string(), paper: p.panel.to_string() }
-                    span { style: "letter-spacing:.16em;font-weight:700", "ASBRUN" }
+                    Wordmark { height: 14, ink: p.text.to_string() }
                 }
                 button { class: "wbtn x", aria_label: ts("Close", "Kapat"), onclick: move |_| c2.close(),
                     Glyph { name: "close", color: p.muted.to_string() }
@@ -1300,7 +1261,7 @@ pub fn locked_root() -> Element {
             }
             div { class: "locked",
                 div { class: "card",
-                    Logo { size: 44, ink: p.text.to_string(), paper: p.panel.to_string() }
+                    Emblem { size: 56, ink: p.text.to_string() }
                     div { class: "t", {ts("Administrator rights needed", "Yönetici yetkisi gerekiyor")} }
                     div { class: "d", "{what}" }
                     if !reason().is_empty() {
@@ -1308,7 +1269,7 @@ pub fn locked_root() -> Element {
                     }
                     div { class: "actions", style: "margin-top:8px",
                         button { class: "btn pri",
-                            onclick: move |_| match asbrun::elevate::relaunch_elevated() {
+                            onclick: move |_| match netalp::elevate::relaunch_elevated() {
                                 Ok(()) => std::process::exit(0),
                                 Err(e) => reason.set(format!("{e:#}")),
                             },

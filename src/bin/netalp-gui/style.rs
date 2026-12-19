@@ -1,24 +1,26 @@
-//! The app's stylesheet: ink on paper, light and dark.
+//! The app's stylesheet in Netalp's brand colors: Navy #072043 on Frost
+//! #EDF1F7 (light) and Frost on Midnight #111A27 (dark). Other shades are
+//! tints of these three; the brand guide allows no other accent color.
 
 pub const CSS: &str = r#"
 html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
 * { box-sizing: border-box; }
 
 .app {
-  --bg:#E7E3DA; --panel:#F5F3EE; --raise:#EFECE5; --line:#D6D1C6; --text:#141413;
-  --muted:#55534E; --faint:#6A6761; --accent:#141413; --accent-fg:#F5F3EE;
-  --soft:rgba(20,20,19,.05); --soft2:rgba(20,20,19,.10); --field:#FAF9F6; --hover:#E9E5DD;
-  --bar:#B9B4A9; --bar-hi:#141413;
+  --bg:#DFE5EE; --panel:#EDF1F7; --raise:#E5EAF2; --line:#C9D2DF; --text:#072043;
+  --muted:#3F5270; --faint:#55667F; --accent:#072043; --accent-fg:#EDF1F7;
+  --soft:rgba(7,32,67,.05); --soft2:rgba(7,32,67,.10); --field:#F6F8FB; --hover:#E1E7F0;
+  --bar:#AFBBCC; --bar-hi:#072043;
   width: 100%; height: 100vh; display: flex; flex-direction: column; position: relative;
   background: var(--bg); color: var(--text);
   font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Ubuntu', 'Cantarell', sans-serif;
   font-size: 14px; line-height: 1.4; overflow: hidden;
 }
 .app.dark {
-  --bg:#0E0E0D; --panel:#181817; --raise:#1F1F1E; --line:#333331; --text:#F1EFEA;
-  --muted:#B4B1AA; --faint:#94918A; --accent:#F1EFEA; --accent-fg:#111110;
-  --soft:rgba(241,239,234,.07); --soft2:rgba(241,239,234,.14); --field:#121211; --hover:#262624;
-  --bar:#5E5C58; --bar-hi:#F1EFEA;
+  --bg:#0B121C; --panel:#111A27; --raise:#172234; --line:#26344A; --text:#EDF1F7;
+  --muted:#AEB9C9; --faint:#8F9BAD; --accent:#EDF1F7; --accent-fg:#111A27;
+  --soft:rgba(237,241,247,.07); --soft2:rgba(237,241,247,.14); --field:#0D1520; --hover:#1C2A3E;
+  --bar:#4A5970; --bar-hi:#EDF1F7;
 }
 
 a { color: var(--text); text-decoration: underline; cursor: pointer; }
@@ -253,17 +255,6 @@ pre.out { margin: 0; padding: 12px 14px; border-radius: 8px; background: var(--f
 .toast .i { width: 22px; height: 22px; border-radius: 99px; background: var(--panel); color: var(--text); flex: none;
   display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; }
 .toast a { color: var(--panel); font-weight: 600; }
-
-/* window edges (resize) */
-.edge { position: absolute; z-index: 10; }
-.edge.edge-n { top: 0; left: 6px; right: 6px; height: 4px; cursor: ns-resize; }
-.edge.edge-s { bottom: 0; left: 6px; right: 6px; height: 5px; cursor: ns-resize; }
-.edge.edge-w { left: 0; top: 6px; bottom: 6px; width: 5px; cursor: ew-resize; }
-.edge.edge-e { right: 0; top: 6px; bottom: 6px; width: 5px; cursor: ew-resize; }
-.edge.edge-nw { left: 0; top: 0; width: 8px; height: 8px; cursor: nwse-resize; }
-.edge.edge-ne { right: 0; top: 0; width: 8px; height: 8px; cursor: nesw-resize; }
-.edge.edge-sw { left: 0; bottom: 0; width: 8px; height: 8px; cursor: nesw-resize; }
-.edge.edge-se { right: 0; bottom: 0; width: 10px; height: 10px; cursor: nwse-resize; }
 
 /* locked screen */
 .locked { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; }

@@ -1,9 +1,9 @@
 //! Backup and restore of the user's own DNS and proxy settings.
 //!
-//! Before Asbrun changes DNS or proxy settings for the first time, it saves
+//! Before Netalp changes DNS or proxy settings for the first time, it saves
 //! the current ones to `network-backup.json` in the config folder (see
 //! [`crate::settings::config_dir`]). Later changes keep that first backup, so
-//! "Restore" always returns to the settings the user had *before* Asbrun.
+//! "Restore" always returns to the settings the user had *before* Netalp.
 //! A successful restore deletes the backup.
 //!
 //! Reading and applying settings is platform specific:
@@ -48,7 +48,7 @@ pub struct ProxyBackup {
     pub extra: BTreeMap<String, String>,
 }
 
-/// Everything Asbrun may change, as it was before Asbrun changed it.
+/// Everything Netalp may change, as it was before Netalp changed it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NetworkBackup {
     pub format: u32,

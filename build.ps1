@@ -1,8 +1,8 @@
-﻿# Builds asbrun on Windows with the Rust GNU toolchain.
+﻿# Builds netalp on Windows with the Rust GNU toolchain.
 # The GNU toolchain needs MinGW's dlltool/as for the GUI dependencies:
 #   winget install --id BrechtSanders.WinLibs.POSIX.MSVCRT --exact
 #
-# LOCAL DEVELOPER BUILD ONLY - NOT AN OFFICIAL ASBRUN DISTRIBUTION.
+# LOCAL DEVELOPER BUILD ONLY - NOT AN OFFICIAL NETALP DISTRIBUTION.
 # Official Windows releases are built by CI with the MSVC toolchain
 # (x86_64-pc-windows-msvc) and ship THIRD_PARTY_NOTICES.txt for that build.
 # A windows-gnu binary additionally contains statically linked code from the
@@ -33,5 +33,5 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $dir = if ($Debug) { "target\debug" } else { "target\release" }
 Write-Host "`nDone:" -ForegroundColor Green
-Write-Host "  $dir\asbrun-gui.exe  (desktop app)"
-Write-Host "  $dir\asbrun.exe      (command line)"
+Write-Host "  $dir\netalp-gui.exe  (desktop app)"
+Write-Host "  $dir\netalp.exe      (command line)"

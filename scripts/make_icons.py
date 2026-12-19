@@ -1,57 +1,122 @@
 #!/usr/bin/env python3
-"""Renders Asbrun's app icon (assets/logo.svg) to the raster files the
-builds embed. Developer tool only (needs Pillow + NumPy); the outputs are
-committed so normal builds need neither.
+"""Copies Netalp's app icons from the NidusByte brand kit into assets/ and
+traces the emblem and wordmark to the SVG paths the desktop app draws.
+Developer tool only (needs Pillow + NumPy); the outputs are committed, so
+normal builds need neither the kit nor this script.
 
-  assets/icon/asbrun.ico        Windows executables (build.rs)
-  assets/icon/asbrun-256.png    window/taskbar icon (GUI), Linux package
-  assets/icon/asbrun-1024.png   source of the macOS .icns (CI, iconutil)
+  assets/icon/netalp.ico        Windows executables (build.rs)
+  assets/icon/netalp-256.png    window/taskbar icon (GUI), Linux package
+  assets/icon/netalp.icns       macOS app bundle (CI)
+  assets/banner.png             README banner
+  assets/logo.svg               emblem, traced (README)
+  src/bin/netalp-gui/brand.rs   emblem and wordmark paths for the app
 
-The shapes mirror logo.svg; keep both in sync. Run: python scripts/make_icons.py
+The app can't draw PNG images (Blitz is built without its image feature, to
+add no dependency), so the logo is traced from the kit's monochrome PNGs:
+pixel-edge contours, simplified with Ramer-Douglas-Peucker.
+
+Run: python scripts/make_icons.py [path/to/netalp-brand-kit]
 """
+import shutil
+import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "assets" / "icon"
-SS = 4096  # supersampled canvas (16x the 256-unit SVG viewBox)
-K = SS / 256
+KIT = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "netalp-brand-kit"
+NAVY = "#072043"
 
 
-INK = (0x14, 0x14, 0x13, 255)
-PAPER = (0xF5, 0xF3, 0xEE, 255)
+def loops(mask):
+    """Closed outlines along pixel edges, filled area on the left."""
+    m = np.pad(mask, 1)
+    edges = {}
+    ys, xs = np.nonzero(m[1:-1, 1:-1])
+    for y, x in zip(ys + 1, xs + 1):
+        X, Y = int(x) - 1, int(y) - 1
+        if not m[y - 1, x]:
+            edges.setdefault((X + 1, Y), []).append((X, Y))
+        if not m[y + 1, x]:
+            edges.setdefault((X, Y + 1), []).append((X + 1, Y + 1))
+        if not m[y, x - 1]:
+            edges.setdefault((X, Y), []).append((X, Y + 1))
+        if not m[y, x + 1]:
+            edges.setdefault((X + 1, Y + 1), []).append((X + 1, Y))
+    out = []
+    while edges:
+        start = next(iter(edges))
+        pts, cur = [start], start
+        while True:
+            nxt = edges[cur].pop()
+            if not edges[cur]:
+                del edges[cur]
+            if nxt == start:
+                break
+            pts.append(nxt)
+            cur = nxt
+            if cur not in edges:
+                break
+        if len(pts) > 8:
+            out.append(np.array(pts, float))
+    return out
 
 
-def render_master():
-    # Ink rounded square.
-    canvas = Image.new("RGBA", (SS, SS), (0, 0, 0, 0))
-    d = ImageDraw.Draw(canvas)
-    d.rounded_rectangle([8 * K, 8 * K, 248 * K, 248 * K], radius=60 * K, fill=INK)
-    # Three nested half arches on the baseline y=184 (radius 84, 52, 20),
-    # 18 units wide with round caps: the bridge, drawn as signal waves.
-    cx, cy, w = 128 * K, 184 * K, 18 * K
-    for r in (84, 52, 20):
-        R = r * K + w / 2
-        d.arc([cx - R, cy - R, cx + R, cy + R], 180, 360, fill=PAPER, width=int(w))
-        for ang in (180, 360):  # round caps
-            a = np.radians(ang)
-            px, py = cx + r * K * np.cos(a), cy + r * K * np.sin(a)
-            d.ellipse([px - w / 2, py - w / 2, px + w / 2, py + w / 2], fill=PAPER)
-    return canvas
+def rdp(p, eps):
+    if len(p) < 3:
+        return p
+    a, b = p[0], p[-1]
+    d = b - a
+    n = np.hypot(*d)
+    rel = p - a
+    dist = np.abs(d[0] * rel[:, 1] - d[1] * rel[:, 0]) / n if n else np.hypot(rel[:, 0], rel[:, 1])
+    i = int(np.argmax(dist))
+    if dist[i] > eps:
+        return np.vstack([rdp(p[: i + 1], eps)[:-1], rdp(p[i:], eps)])
+    return np.array([a, b])
+
+
+def trace(png, eps):
+    """Returns (width, height, path data) for a transparent PNG."""
+    a = np.array(Image.open(png).convert("RGBA"))[:, :, 3] > 127
+    ys, xs = np.nonzero(a)
+    a = a[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
+    parts = []
+    for loop in loops(a):
+        i = int(np.argmax(np.hypot(*(loop - loop[0]).T)))
+        s = np.vstack([rdp(loop[: i + 1], eps)[:-1], rdp(np.vstack([loop[i:], loop[:1]]), eps)[:-1]])
+        if len(s) >= 3:
+            parts.append("M" + " ".join(f"{x:.0f} {y:.0f}" for x, y in s) + "Z")
+    return a.shape[1], a.shape[0], "".join(parts)
 
 
 def main():
-    OUT.mkdir(parents=True, exist_ok=True)
-    master = render_master()
-    size = lambda n: master.resize((n, n), Image.LANCZOS)
-    size(1024).save(OUT / "asbrun-1024.png", optimize=True)
-    size(256).save(OUT / "asbrun-256.png", optimize=True)
-    sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
-    size(256).save(OUT / "asbrun.ico", sizes=[(n, n) for n in sizes])
-    for p in sorted(OUT.iterdir()):
-        print(f"{p.relative_to(ROOT)}  {p.stat().st_size} bytes")
+    if not KIT.is_dir():
+        sys.exit(f"brand kit not found: {KIT}")
+    icons = ROOT / "assets" / "icon"
+    icons.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(KIT / "02-app-icons/windows/netalp.ico", icons / "netalp.ico")
+    shutil.copyfile(KIT / "02-app-icons/linux/hicolor/netalp-256x256.png", icons / "netalp-256.png")
+    shutil.copyfile(KIT / "02-app-icons/macos/netalp.icns", icons / "netalp.icns")
+    shutil.copyfile(KIT / "04-github-and-social/github-repository-banner-dark.png", ROOT / "assets/banner.png")
+
+    ew, eh, emblem = trace(KIT / "01-logos/emblem/netalp-emblem-transparent-black.png", 2.0)
+    ww, wh, word = trace(KIT / "01-logos/wordmark/netalp-wordmark-transparent-black.png", 1.0)
+    (ROOT / "assets/logo.svg").write_text(
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {ew} {eh}">'
+        f'<title>Netalp</title><path fill="{NAVY}" fill-rule="evenodd" d="{emblem}"/></svg>\n'
+    )
+    (ROOT / "src/bin/netalp-gui/brand.rs").write_text(
+        "//! Netalp's emblem and wordmark as SVG paths (even-odd fill), traced from\n"
+        "//! the NidusByte brand kit by scripts/make_icons.py. Generated: don't edit.\n\n"
+        f'pub const EMBLEM_VIEW: &str = "0 0 {ew} {eh}";\n'
+        f'pub const EMBLEM: &str = "{emblem}";\n'
+        f'pub const WORDMARK_VIEW: &str = "0 0 {ww} {wh}";\n'
+        f"pub const WORDMARK_RATIO: f32 = {ww / wh:.4f};\n"
+        f'pub const WORDMARK: &str = "{word}";\n'
+    )
+    print("assets and src/bin/netalp-gui/brand.rs updated")
 
 
 if __name__ == "__main__":

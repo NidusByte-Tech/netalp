@@ -1,7 +1,7 @@
-//! Internet speed test (Tests › Speed test, `asbrun speed`).
+//! Internet speed test (Tests › Speed test, `netalp speed`).
 //!
 //! Runs only when the user starts it. Requests go to Cloudflare's speed test
-//! service (speed.cloudflare.com), through the system `curl`, so Asbrun
+//! service (speed.cloudflare.com), through the system `curl`, so Netalp
 //! itself contains no network code. Nothing else is sent: unlike Cloudflare's
 //! own page, the results are not reported back.
 //!
@@ -348,7 +348,7 @@ impl Collector {
 
 fn curl_path() -> Option<PathBuf> {
     if cfg!(windows) {
-        // Absolute path: Asbrun runs elevated, so don't search PATH.
+        // Absolute path: Netalp runs elevated, so don't search PATH.
         let root = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
         Some(root.join(r"System32\curl.exe")).filter(|p| p.exists())
     } else {
@@ -418,7 +418,7 @@ struct Body(PathBuf);
 
 impl Body {
     fn new(bytes: u64) -> Result<Body> {
-        let path = std::env::temp_dir().join(format!("asbrun-speedtest-{}-{bytes}.bin", std::process::id()));
+        let path = std::env::temp_dir().join(format!("netalp-speedtest-{}-{bytes}.bin", std::process::id()));
         let _ = std::fs::remove_file(&path);
         let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&path)?;
         let chunk = vec![b'0'; 1 << 20];

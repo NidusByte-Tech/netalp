@@ -1,4 +1,4 @@
-//! DNS benchmark (Tests › DNS benchmark, `asbrun dns-bench`).
+//! DNS benchmark (Tests › DNS benchmark, `netalp dns-bench`).
 //!
 //! Asks each DNS server for the same popular names, directly over UDP port
 //! 53 (the system DNS cache is not involved), and measures how long the
@@ -32,7 +32,7 @@ const TIMEOUT: Duration = Duration::from_millis(1500);
 pub struct Server {
     pub name: String,
     pub addr: Ipv4Addr,
-    /// One of the providers Asbrun can switch to.
+    /// One of the providers Netalp can switch to.
     pub provider: Option<DnsProvider>,
     /// The computer uses this server now.
     pub current: bool,
@@ -86,7 +86,7 @@ pub fn short_name(p: DnsProvider) -> &'static str {
     }
 }
 
-/// The servers to test: the providers Asbrun can switch to, plus the first
+/// The servers to test: the providers Netalp can switch to, plus the first
 /// IPv4 DNS server the computer uses now (unless it is one of them, or a
 /// local stub such as 127.0.0.53 that would only measure its own cache).
 pub fn servers(current_dns: &[String]) -> Vec<Server> {

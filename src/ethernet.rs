@@ -1,4 +1,4 @@
-//! Ethernet cable check (Networks › Ethernet, `asbrun ethernet`).
+//! Ethernet cable check (Networks › Ethernet, `netalp ethernet`).
 //!
 //! Read-only: link state, speed, duplex, MTU and the error / drop counters
 //! the OS keeps for each wired adapter. Nothing is sent and nothing changes.

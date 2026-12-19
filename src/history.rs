@@ -1,9 +1,9 @@
 //! Opt-in local history (Monitor › Usage and Monitor › History).
 //!
-//! Off by default. When the user turns it on, Asbrun keeps, in
+//! Off by default. When the user turns it on, Netalp keeps, in
 //! `history.json` in its config folder ([`crate::settings::config_dir`]):
 //! - hourly download / upload byte totals per adapter, counted only while
-//!   Asbrun is open (no apps, sites or addresses);
+//!   Netalp is open (no apps, sites or addresses);
 //! - the reports of checks and repairs the user ran (the same text as the
 //!   Activity log), except Wi-Fi scans, which list other people's networks;
 //! - speed test results, with the connection type only (Ethernet, Wi-Fi).

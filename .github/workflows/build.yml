@@ -117,7 +117,7 @@ jobs:
         run: |
           ver="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
           echo "version=$ver" >> "$GITHUB_OUTPUT"
-          echo "name=asbrun-$ver-${{ matrix.name }}" >> "$GITHUB_OUTPUT"
+          echo "name=netalp-$ver-${{ matrix.name }}" >> "$GITHUB_OUTPUT"
           rustup show active-toolchain
 
       # ---------------------------------------------------------------- Windows
@@ -131,7 +131,7 @@ jobs:
         run: |
           $name = "${{ steps.ver.outputs.name }}"
           New-Item -ItemType Directory -Force "dist/$name" | Out-Null
-          Copy-Item target/release/asbrun-gui.exe, target/release/asbrun.exe, README.md, LICENSE "dist/$name/"
+          Copy-Item target/release/netalp-gui.exe, target/release/netalp.exe, README.md, LICENSE "dist/$name/"
           python scripts/third_party.py --text windows "dist/$name/THIRD_PARTY_NOTICES.txt"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/third_party.py --sbom windows "dist/$name.spdx.json"
@@ -154,11 +154,11 @@ jobs:
         run: |
           name="${{ steps.ver.outputs.name }}"
           mkdir -p "dist/$name"
-          cp target/release/asbrun-gui target/release/asbrun README.md LICENSE "dist/$name/"
+          cp target/release/netalp-gui target/release/netalp README.md LICENSE "dist/$name/"
           # Desktop launcher and icon (copy to ~/.local/share/applications and
-          # ~/.local/share/icons/hicolor/256x256/apps to add Asbrun to the menu).
-          cp packaging/linux/asbrun.desktop "dist/$name/"
-          cp assets/icon/asbrun-256.png "dist/$name/asbrun.png"
+          # ~/.local/share/icons/hicolor/256x256/apps to add Netalp to the menu).
+          cp packaging/linux/netalp.desktop "dist/$name/"
+          cp assets/icon/netalp-256.png "dist/$name/netalp.png"
           python3 scripts/third_party.py --text linux "dist/$name/THIRD_PARTY_NOTICES.txt"
           python3 scripts/third_party.py --sbom linux "dist/$name.spdx.json"
           cp "dist/$name/THIRD_PARTY_NOTICES.txt" "dist/$name-THIRD_PARTY_NOTICES.txt"
@@ -177,7 +177,7 @@ jobs:
           ver="${{ steps.ver.outputs.version }}"
           name="${{ steps.ver.outputs.name }}"
           mkdir -p "dist/$name"
-          for bin in asbrun-gui asbrun; do
+          for bin in netalp-gui netalp; do
             lipo -create \
               "target/aarch64-apple-darwin/release/$bin" \
               "target/x86_64-apple-darwin/release/$bin" \
@@ -188,29 +188,23 @@ jobs:
           python3 scripts/third_party.py --sbom macos "dist/$name.spdx.json"
           cp "dist/$name/THIRD_PARTY_NOTICES.txt" "dist/$name-THIRD_PARTY_NOTICES.txt"
           # Minimal app bundle so the GUI opens with a double click.
-          app="dist/$name/Asbrun.app"
+          app="dist/$name/Netalp.app"
           mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-          mv "dist/$name/asbrun-gui" "$app/Contents/MacOS/asbrun-gui"
+          mv "dist/$name/netalp-gui" "$app/Contents/MacOS/netalp-gui"
           # The app keeps its notices when it is moved out of the package.
           cp LICENSE "dist/$name/THIRD_PARTY_NOTICES.txt" "$app/Contents/Resources/"
-          # App icon: Asbrun.icns from the 1024 px logo (scripts/make_icons.py).
-          iconset="$RUNNER_TEMP/Asbrun.iconset"
-          mkdir -p "$iconset"
-          for s in 16 32 128 256 512; do
-            sips -z $s $s assets/icon/asbrun-1024.png --out "$iconset/icon_${s}x${s}.png" >/dev/null
-            sips -z $((s*2)) $((s*2)) assets/icon/asbrun-1024.png --out "$iconset/icon_${s}x${s}@2x.png" >/dev/null
-          done
-          iconutil -c icns "$iconset" -o "$app/Contents/Resources/Asbrun.icns"
+          # App icon from the NidusByte brand kit (scripts/make_icons.py).
+          cp assets/icon/netalp.icns "$app/Contents/Resources/Netalp.icns"
           cat > "$app/Contents/Info.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
-            <key>CFBundleName</key><string>Asbrun</string>
-            <key>CFBundleDisplayName</key><string>Asbrun</string>
-            <key>CFBundleIdentifier</key><string>app.asbrun.gui</string>
-            <key>CFBundleExecutable</key><string>asbrun-gui</string>
+            <key>CFBundleName</key><string>Netalp</string>
+            <key>CFBundleDisplayName</key><string>Netalp</string>
+            <key>CFBundleIdentifier</key><string>com.nidusbyte.netalp</string>
+            <key>CFBundleExecutable</key><string>netalp-gui</string>
             <key>CFBundlePackageType</key><string>APPL</string>
-            <key>CFBundleIconFile</key><string>Asbrun</string>
+            <key>CFBundleIconFile</key><string>Netalp</string>
             <key>CFBundleShortVersionString</key><string>$ver</string>
             <key>CFBundleVersion</key><string>$ver</string>
             <key>LSMinimumSystemVersion</key><string>11.0</string>
@@ -220,21 +214,21 @@ jobs:
           # Ad-hoc signature (required to run on Apple Silicon); signs the
           # Resources too, so they must be in place before this.
           codesign --force --deep --sign - "$app"
-          codesign --force --sign - "dist/$name/asbrun"
+          codesign --force --sign - "dist/$name/netalp"
           (cd dist && zip -qry "$name.zip" "$name")
 
       # ----------------------------------------------------------- Verification
       # The shipped binaries may only link OS libraries (anything else would have
-      # to be shipped and licensed with Asbrun). Prints the dependency lists.
+      # to be shipped and licensed with Netalp). Prints the dependency lists.
       - name: Check linkage
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then py=python; else py=python3; fi
           d="dist/${{ steps.ver.outputs.name }}"
           case "${{ matrix.platform }}" in
-            windows) bins=("$d/asbrun-gui.exe" "$d/asbrun.exe") ;;
-            linux)   bins=("$d/asbrun-gui" "$d/asbrun") ;;
-            macos)   bins=("$d/Asbrun.app/Contents/MacOS/asbrun-gui" "$d/asbrun") ;;
+            windows) bins=("$d/netalp-gui.exe" "$d/netalp.exe") ;;
+            linux)   bins=("$d/netalp-gui" "$d/netalp") ;;
+            macos)   bins=("$d/Netalp.app/Contents/MacOS/netalp-gui" "$d/netalp") ;;
           esac
           "$py" scripts/check_linkage.py "${{ matrix.platform }}" "${bins[@]}"
 
@@ -250,7 +244,7 @@ jobs:
             --version "${{ steps.ver.outputs.version }}" --sbom "dist/$name.spdx.json"
 
       # Per-job checksums (sha256sum format) for the workflow artifact; the release
-      # gets one combined asbrun-<version>-SHA256SUMS.txt from the release job.
+      # gets one combined netalp-<version>-SHA256SUMS.txt from the release job.
       - name: Checksums
         shell: bash
         run: |
@@ -265,7 +259,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: asbrun-${{ matrix.name }}
+          name: netalp-${{ matrix.name }}
           path: |
             dist/*.zip
             dist/*.tar.gz
@@ -293,7 +287,7 @@ jobs:
       - name: Download all packages
         uses: actions/download-artifact@v4
         with:
-          pattern: asbrun-*
+          pattern: netalp-*
           path: assets
           merge-multiple: true
 
@@ -301,7 +295,7 @@ jobs:
         id: sums
         run: |
           ver="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
-          out="asbrun-$ver-SHA256SUMS.txt"
+          out="netalp-$ver-SHA256SUMS.txt"
           cd assets
           # Verify the per-job checksums, then drop them: they are not release assets.
           cat *.sha256 | sha256sum -c -

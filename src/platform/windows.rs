@@ -1440,10 +1440,10 @@ fn firewall_json(body: &str) -> Result<serde_json::Value> {
     Ok(r.ok.unwrap_or(serde_json::Value::Null))
 }
 
-/// The inbound port rules in the "Asbrun" rule group.
+/// The inbound port rules in the "Netalp" rule group.
 pub fn firewall_port_rules() -> Result<Vec<crate::firewall::PortRule>> {
     let v = firewall_json(
-        r#"$rows = @(foreach ($r in @(Get-NetFirewallRule -Group 'Asbrun' -ErrorAction SilentlyContinue)) {
+        r#"$rows = @(foreach ($r in @(Get-NetFirewallRule -Group 'Netalp' -ErrorAction SilentlyContinue)) {
   $pf = $r | Get-NetFirewallPortFilter
   $af = $r | Get-NetFirewallAddressFilter
   [ordered]@{ id = [string]$r.Name; name = [string]$r.DisplayName; act = [string]$r.Action; proto = [string]$pf.Protocol; ports = (@($pf.LocalPort) -join ','); from = (@($af.RemoteAddress) -join ',') }
@@ -1454,14 +1454,14 @@ ConvertTo-Json -InputObject ([ordered]@{ ok = $rows }) -Compress -Depth 4"#,
 }
 
 /// Adds the inbound rule(s) for `spec`: one per protocol, named `<id>-tcp`
-/// / `<id>-udp`, in the "Asbrun" group, for every network profile.
+/// / `<id>-udp`, in the "Netalp" group, for every network profile.
 pub fn firewall_port_add(id: &str, spec: &crate::firewall::PortSpec) -> Result<()> {
     let ports = spec.ports.split(',').map(ps_quote).collect::<Vec<_>>().join(",");
-    let id = if id.starts_with("Asbrun-") { id.to_string() } else { format!("Asbrun-{id}") };
+    let id = if id.starts_with("Netalp-") { id.to_string() } else { format!("Netalp-{id}") };
     let mut body = String::new();
     for p in spec.proto.parts() {
         body.push_str(&format!(
-            "New-NetFirewallRule -Name {} -DisplayName {} -Group 'Asbrun' -Direction Inbound -Action {} -Protocol {} -LocalPort @({ports}) -RemoteAddress {} -Profile Any | Out-Null\n",
+            "New-NetFirewallRule -Name {} -DisplayName {} -Group 'Netalp' -Direction Inbound -Action {} -Protocol {} -LocalPort @({ports}) -RemoteAddress {} -Profile Any | Out-Null\n",
             ps_quote(&format!("{id}-{p}")),
             ps_quote(&format!("{}{}", crate::firewall::PORT_PREFIX, spec.name)),
             if spec.allow { "Allow" } else { "Block" },
@@ -1473,10 +1473,10 @@ pub fn firewall_port_add(id: &str, spec: &crate::firewall::PortSpec) -> Result<(
     firewall_json(&body).map(|_| ())
 }
 
-/// Deletes the rule(s) of one Asbrun port rule.
+/// Deletes the rule(s) of one Netalp port rule.
 pub fn firewall_port_remove(id: &str) -> Result<()> {
     let body = format!(
-        r#"$ids = @(foreach ($r in @(Get-NetFirewallRule -Group 'Asbrun' -ErrorAction SilentlyContinue)) {{ $n = [string]$r.Name; if ($n -eq ({id} + '-tcp') -or $n -eq ({id} + '-udp')) {{ $n }} }})
+        r#"$ids = @(foreach ($r in @(Get-NetFirewallRule -Group 'Netalp' -ErrorAction SilentlyContinue)) {{ $n = [string]$r.Name; if ($n -eq ({id} + '-tcp') -or $n -eq ({id} + '-udp')) {{ $n }} }})
 if ($ids.Count -gt 0) {{ Remove-NetFirewallRule -Name $ids }}
 ConvertTo-Json -InputObject ([ordered]@{{ ok = $ids }}) -Compress"#,
         id = ps_quote(id)

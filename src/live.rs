@@ -1,11 +1,11 @@
-//! Live traffic monitor (Monitor › Live, `asbrun live`).
+//! Live traffic monitor (Monitor › Live, `netalp live`).
 //!
 //! Reads each adapter's own byte counters about once a second and turns the
 //! differences into speeds. Read-only, nothing is sent, nothing is saved.
 //!
 //! - Windows: one PowerShell process prints `Get-NetAdapterStatistics` every
 //!   second (starting PowerShell each second would be far too slow). It exits
-//!   when Asbrun stops reading or exits.
+//!   when Netalp stops reading or exits.
 //! - Linux: /sys/class/net/<dev>/statistics/{rx,tx}_bytes.
 //! - macOS: `netstat -ibn`.
 
@@ -138,7 +138,7 @@ mod sys {
     }
 
     pub fn watch(cancel: &AtomicBool, on: &mut dyn FnMut(Snapshot) -> bool) -> Result<()> {
-        // Exits on its own when the pipe closes or Asbrun's process is gone.
+        // Exits on its own when the pipe closes or Netalp's process is gone.
         let script = format!(
             r#"$ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false

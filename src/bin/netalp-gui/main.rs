@@ -1,4 +1,4 @@
-//! Asbrun graphical interface (Dioxus Native). Always runs with
+//! Netalp graphical interface (Dioxus Native). Always runs with
 //! administrator/root rights: when started without them it relaunches itself
 //! elevated, or shows a screen that explains why it can't.
 
@@ -6,6 +6,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod app;
+mod brand;
 mod icons;
 mod pages;
 mod shell;
@@ -22,13 +23,13 @@ mod ui {
     pub use dioxus_signals::*;
 }
 
-use asbrun::elevate;
+use netalp::elevate;
 use winit::dpi::LogicalSize;
-use winit::window::{Icon, WindowAttributes};
+use winit::window::{Icon, WindowAttributes, WindowButtons};
 
 /// The window/taskbar icon, decoded from the embedded PNG.
 fn window_icon() -> Option<Icon> {
-    const PNG: &[u8] = include_bytes!("../../../assets/icon/asbrun-256.png");
+    const PNG: &[u8] = include_bytes!("../../../assets/icon/netalp-256.png");
     let mut decoder = png::Decoder::new(PNG);
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut reader = decoder.read_info().ok()?;
@@ -44,13 +45,16 @@ fn window_icon() -> Option<Icon> {
 
 fn attributes() -> WindowAttributes {
     let attrs = WindowAttributes::default()
-        .with_title("Asbrun")
+        .with_title("Netalp")
+        // Fixed size, no maximize; shell.rs centers it and then shows it.
         .with_inner_size(LogicalSize::new(920.0, 540.0))
-        .with_min_inner_size(LogicalSize::new(800.0, 500.0))
+        .with_resizable(false)
+        .with_enabled_buttons(WindowButtons::MINIMIZE | WindowButtons::CLOSE)
+        .with_visible(false)
         .with_decorations(false)
         .with_window_icon(window_icon());
     // macOS: keep the native window style for its rounded corners and shadow,
-    // but hide the system title bar and buttons; Asbrun draws its own.
+    // but hide the system title bar and buttons; Netalp draws its own.
     #[cfg(target_os = "macos")]
     let attrs = {
         use winit::platform::macos::WindowAttributesExtMacOS;
@@ -70,10 +74,10 @@ fn attributes() -> WindowAttributes {
 }
 
 fn main() {
-    asbrun::i18n::init();
+    netalp::i18n::init();
 
     // Debug builds only: preview the UI without elevation (operations will fail).
-    let dev_preview = cfg!(debug_assertions) && std::env::var_os("ASBRUN_DEV_PREVIEW").is_some();
+    let dev_preview = cfg!(debug_assertions) && std::env::var_os("NETALP_DEV_PREVIEW").is_some();
     if elevate::is_elevated() || dev_preview {
         shell::launch(app::root, attributes());
         return;
@@ -82,7 +86,7 @@ fn main() {
     // Try to elevate automatically, unless this already is a failed elevated
     // relaunch (avoids an endless relaunch loop).
     let reason = if elevate::was_relaunched() {
-        asbrun::ts("Elevation failed.", "Yetki yükseltme başarısız oldu.").to_string()
+        netalp::ts("Elevation failed.", "Yetki yükseltme başarısız oldu.").to_string()
     } else {
         match elevate::relaunch_elevated() {
             Ok(()) => return,

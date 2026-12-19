@@ -1,20 +1,20 @@
-//! asbrun command-line interface: everything the app does. Commands that
+//! netalp command-line interface: everything the app does. Commands that
 //! change network settings, the hosts file or the firewall need
 //! administrator/root rights; reading and History don't.
 
 use clap::{Parser, Subcommand};
-use asbrun::{elevate, i18n, third_party, wifi, Action, DnsProvider, ProxyConfig};
+use netalp::{elevate, i18n, third_party, wifi, Action, DnsProvider, ProxyConfig};
 use std::io::Write;
 
 #[derive(Parser)]
 #[command(
-    name = "asbrun",
+    name = "netalp",
     version,
     about = "Flush DNS, renew your IP, switch DNS providers, manage the system proxy and find the clearest Wi-Fi channel",
-    after_help = "For the graphical app, run asbrun-gui. Commands that change settings need administrator/root rights; reading and history don't.\n\
+    after_help = "For the graphical app, run netalp-gui. Commands that change settings need administrator/root rights; reading and history don't.\n\
                   Commands that change the hosts file, the firewall or History ask first; add --yes to skip the question.\n\
-                  Output language: --lang en|tr or the ASBRUN_LANG environment variable (default: en).\n\n\
-                  Enjoying Asbrun? Buy me a coffee: https://buymeacoffee.com/berksemerci"
+                  Output language: --lang en|tr or the NETALP_LANG environment variable (default: en).\n\n\
+                  Enjoying Netalp? Buy me a coffee: https://buymeacoffee.com/berksemerci"
 )]
 struct Cli {
     /// Output language: en (English) or tr (Türkçe)
@@ -136,11 +136,11 @@ enum Cmd {
     },
     /// Show the backup of your original DNS/proxy settings
     Backup,
-    /// Restore the DNS/proxy settings you had before Asbrun changed them
+    /// Restore the DNS/proxy settings you had before Netalp changed them
     Restore,
     /// Show the version, license and project links
     About,
-    /// Show Asbrun's license and third-party notices
+    /// Show Netalp's license and third-party notices
     Licenses,
 }
 
@@ -154,7 +154,7 @@ enum HostsCmd {
     Off { name: String },
     /// Turn the entries with a name on again
     On { name: String },
-    /// Put back the hosts file as it was before Asbrun's first change
+    /// Put back the hosts file as it was before Netalp's first change
     Restore,
 }
 
@@ -174,15 +174,15 @@ enum HistoryCmd {
 enum FirewallCmd {
     /// Stop incoming connections to an app (Windows: its rules are turned off, not deleted; macOS: the app is blocked)
     Off {
-        /// App as `asbrun firewall` lists it, e.g. node.exe or Spotify
+        /// App as `netalp firewall` lists it, e.g. node.exe or Spotify
         app: String,
     },
     /// Turn an app's incoming connections back on
     On {
-        /// App as `asbrun firewall` lists it
+        /// App as `netalp firewall` lists it
         app: String,
     },
-    /// List, add, change or delete the port rules Asbrun added (Windows, Linux with ufw)
+    /// List, add, change or delete the port rules Netalp added (Windows, Linux with ufw)
     Port {
         #[command(subcommand)]
         action: Option<PortCmd>,
@@ -191,7 +191,7 @@ enum FirewallCmd {
 
 #[derive(Subcommand)]
 enum PortCmd {
-    /// List the port rules Asbrun added, with their numbers
+    /// List the port rules Netalp added, with their numbers
     List,
     /// Add a rule for incoming connections to one or more ports
     Add {
@@ -213,9 +213,9 @@ enum PortCmd {
         #[arg(long)]
         anywhere: bool,
     },
-    /// Change a rule Asbrun added (only what you give changes)
+    /// Change a rule Netalp added (only what you give changes)
     Set {
-        /// Number from `asbrun firewall port list`
+        /// Number from `netalp firewall port list`
         no: usize,
         /// New port, list or range
         #[arg(long)]
@@ -245,9 +245,9 @@ enum PortCmd {
         #[arg(long)]
         anywhere: bool,
     },
-    /// Delete a rule Asbrun added
+    /// Delete a rule Netalp added
     Remove {
-        /// Number from `asbrun firewall port list`
+        /// Number from `netalp firewall port list`
         no: usize,
     },
 }
@@ -273,7 +273,7 @@ impl Cmd {
 }
 
 fn fail(e: impl std::fmt::Display) -> ! {
-    eprintln!("\n❌ {}: {e}", asbrun::ts("Error", "Hata"));
+    eprintln!("\n❌ {}: {e}", netalp::ts("Error", "Hata"));
     std::process::exit(1);
 }
 
@@ -282,7 +282,7 @@ fn require_admin() {
     if !elevate::is_elevated() {
         eprintln!(
             "❌ {}\n   {}",
-            asbrun::ts("This command requires administrator rights.", "Bu komut yönetici yetkisi gerektirir."),
+            netalp::ts("This command requires administrator rights.", "Bu komut yönetici yetkisi gerektirir."),
             elevate::how_to_elevate()
         );
         std::process::exit(2);
@@ -297,45 +297,45 @@ fn confirm(yes: bool, question: &str) -> bool {
     }
     use std::io::IsTerminal;
     if !std::io::stdin().is_terminal() {
-        fail(asbrun::ts("Add --yes to confirm (there's no terminal to ask on).", "Onaylamak için --yes ekleyin (soru sorulacak bir terminal yok)."));
+        fail(netalp::ts("Add --yes to confirm (there's no terminal to ask on).", "Onaylamak için --yes ekleyin (soru sorulacak bir terminal yok)."));
     }
-    print!("{question} [{}] ", asbrun::ts("y/N", "e/H"));
+    print!("{question} [{}] ", netalp::ts("y/N", "e/H"));
     let _ = std::io::stdout().flush();
     let mut line = String::new();
     let _ = std::io::stdin().read_line(&mut line);
     let ok = matches!(line.trim().to_lowercase().as_str(), "y" | "yes" | "e" | "evet");
     if !ok {
-        println!("{}", asbrun::ts("Cancelled; nothing was changed.", "Vazgeçildi; hiçbir şey değiştirilmedi."));
+        println!("{}", netalp::ts("Cancelled; nothing was changed.", "Vazgeçildi; hiçbir şey değiştirilmedi."));
     }
     ok
 }
 
 /// Saves a finished check or repair to History (when saving is on), like the app does.
-fn log_event(kind: asbrun::history::Kind, title: &str, ok: bool, detail: &str) {
-    asbrun::history::add_event(kind, title, ok, detail);
+fn log_event(kind: netalp::history::Kind, title: &str, ok: bool, detail: &str) {
+    netalp::history::add_event(kind, title, ok, detail);
 }
 
 /// The CLI command for a suggested fix.
 fn fix_command(a: &Action) -> String {
     use clap::ValueEnum;
     match a {
-        Action::QuickFix => "asbrun all".into(),
-        Action::FlushDns => "asbrun flush".into(),
-        Action::RenewIp => "asbrun renew".into(),
-        Action::SetDns(p) => format!("asbrun dns {}", p.to_possible_value().map(|v| v.get_name().to_string()).unwrap_or_default()),
-        Action::ResetDns => "asbrun dns-reset".into(),
-        Action::SetProxy(p) => format!("asbrun proxy-set {} {}", p.host, p.port),
-        Action::ClearProxy => "asbrun proxy-clear".into(),
-        Action::RestoreBackup => "asbrun restore".into(),
-        Action::Status => "asbrun status".into(),
+        Action::QuickFix => "netalp all".into(),
+        Action::FlushDns => "netalp flush".into(),
+        Action::RenewIp => "netalp renew".into(),
+        Action::SetDns(p) => format!("netalp dns {}", p.to_possible_value().map(|v| v.get_name().to_string()).unwrap_or_default()),
+        Action::ResetDns => "netalp dns-reset".into(),
+        Action::SetProxy(p) => format!("netalp proxy-set {} {}", p.host, p.port),
+        Action::ClearProxy => "netalp proxy-clear".into(),
+        Action::RestoreBackup => "netalp restore".into(),
+        Action::Status => "netalp status".into(),
     }
 }
 
 fn check_command(fix: bool, yes: bool) {
-    use asbrun::diagnose::State;
-    println!("→ {}", asbrun::ts("Checking the connection...", "Bağlantı kontrol ediliyor..."));
-    let current = asbrun::backup::capture().ok();
-    let checks = asbrun::diagnose::run(current.as_ref());
+    use netalp::diagnose::State;
+    println!("→ {}", netalp::ts("Checking the connection...", "Bağlantı kontrol ediliyor..."));
+    let current = netalp::backup::capture().ok();
+    let checks = netalp::diagnose::run(current.as_ref());
     let mut out = String::new();
     for c in &checks {
         let mark = match c.state {
@@ -345,18 +345,18 @@ fn check_command(fix: bool, yes: bool) {
         };
         out.push_str(&format!("  {mark} {}\n      {}\n", c.title, c.detail));
         if let (State::Problem, Some(f)) = (c.state, &c.fix) {
-            out.push_str(&format!("      {} {}\n", asbrun::ts("Fix:", "Onarım:"), fix_command(f)));
+            out.push_str(&format!("      {} {}\n", netalp::ts("Fix:", "Onarım:"), fix_command(f)));
         }
     }
     let problems = checks.iter().filter(|c| c.state == State::Problem).count();
     out.push_str(&match problems {
-        0 => asbrun::ts("\nNo problems found.", "\nSorun bulunmadı.").to_string(),
-        n => asbrun::t!("\n{n} problem(s) found.", "\n{n} sorun bulundu."),
+        0 => netalp::ts("\nNo problems found.", "\nSorun bulunmadı.").to_string(),
+        n => netalp::t!("\n{n} problem(s) found.", "\n{n} sorun bulundu."),
     });
     println!("{out}");
     log_event(
-        asbrun::history::Kind::Test,
-        &asbrun::t!("Smart repair checks: {problems} problems", "Akıllı onarım kontrolleri: {problems} sorun"),
+        netalp::history::Kind::Test,
+        &netalp::t!("Smart repair checks: {problems} problems", "Akıllı onarım kontrolleri: {problems} sorun"),
         true,
         &checks.iter().map(|c| format!("{:?}  {} — {}", c.state, c.title, c.detail)).collect::<Vec<_>>().join("\n"),
     );
@@ -372,12 +372,12 @@ fn check_command(fix: bool, yes: bool) {
         return;
     }
     if !fix {
-        println!("{}", asbrun::ts("Run the fixes with: asbrun check --fix", "Onarımları çalıştırmak için: asbrun check --fix"));
+        println!("{}", netalp::ts("Run the fixes with: netalp check --fix", "Onarımları çalıştırmak için: netalp check --fix"));
         return;
     }
     require_admin();
     for f in fixes {
-        if !confirm(yes, &asbrun::t!("Run \"{}\"?", "\"{}\" çalıştırılsın mı?", f.title())) {
+        if !confirm(yes, &netalp::t!("Run \"{}\"?", "\"{}\" çalıştırılsın mı?", f.title())) {
             continue;
         }
         run_action(f);
@@ -387,12 +387,12 @@ fn check_command(fix: bool, yes: bool) {
 /// Runs a network action, prints its log and saves it to History.
 fn run_action(action: Action) {
     let title = action.title();
-    let kind = if matches!(action, Action::Status) { asbrun::history::Kind::Test } else { asbrun::history::Kind::Repair };
+    let kind = if matches!(action, Action::Status) { netalp::history::Kind::Test } else { netalp::history::Kind::Repair };
     println!("→ {title}...");
     match action.run() {
         Ok(out) => {
             log_event(kind, &title, true, &out);
-            println!("{out}\n✅ {}", asbrun::ts("Done.", "Tamamlandı."));
+            println!("{out}\n✅ {}", netalp::ts("Done.", "Tamamlandı."));
         }
         Err(e) => {
             log_event(kind, &title, false, &format!("{e:#}"));
@@ -402,7 +402,7 @@ fn run_action(action: Action) {
 }
 
 fn hosts_command(action: Option<HostsCmd>, yes: bool) {
-    use asbrun::hosts;
+    use netalp::hosts;
     let path = hosts::path();
     let Some(action) = action else {
         match hosts::load(&path) {
@@ -413,31 +413,31 @@ fn hosts_command(action: Option<HostsCmd>, yes: bool) {
     let (title, question, content) = match action {
         HostsCmd::Restore => {
             if !hosts::backup_path(&path).exists() {
-                fail(asbrun::ts("No original copy has been saved yet.", "Henüz özgün dosyanın kopyası kaydedilmedi."));
+                fail(netalp::ts("No original copy has been saved yet.", "Henüz özgün dosyanın kopyası kaydedilmedi."));
             }
-            (asbrun::ts("Restore the original hosts file", "Özgün hosts dosyasını geri yükle").to_string(), asbrun::ts("Put back the hosts file as it was before Asbrun's first change?", "Hosts dosyası Asbrun'un ilk değişikliğinden önceki haline getirilsin mi?").to_string(), None)
+            (netalp::ts("Restore the original hosts file", "Özgün hosts dosyasını geri yükle").to_string(), netalp::ts("Put back the hosts file as it was before Netalp's first change?", "Hosts dosyası Netalp'un ilk değişikliğinden önceki haline getirilsin mi?").to_string(), None)
         }
         other => {
             let (mut h, _) = hosts::load(&path).unwrap_or_else(|e| fail(format!("{e:#}")));
             let (title, question) = match &other {
                 HostsCmd::Add { ip, name } => {
                     h.add(ip, name).unwrap_or_else(|e| fail(format!("{e:#}")));
-                    (asbrun::t!("Hosts file: add {name}", "Hosts dosyası: {name} ekle"), asbrun::t!("Add \"{ip} {name}\" to the hosts file?", "Hosts dosyasına \"{ip} {name}\" eklensin mi?"))
+                    (netalp::t!("Hosts file: add {name}", "Hosts dosyası: {name} ekle"), netalp::t!("Add \"{ip} {name}\" to the hosts file?", "Hosts dosyasına \"{ip} {name}\" eklensin mi?"))
                 }
                 HostsCmd::Remove { name } => {
                     h.remove_name(name).unwrap_or_else(|e| fail(format!("{e:#}")));
-                    (asbrun::t!("Hosts file: remove {name}", "Hosts dosyası: {name} kaldır"), asbrun::t!("Remove {name} from the hosts file?", "{name} hosts dosyasından kaldırılsın mı?"))
+                    (netalp::t!("Hosts file: remove {name}", "Hosts dosyası: {name} kaldır"), netalp::t!("Remove {name} from the hosts file?", "{name} hosts dosyasından kaldırılsın mı?"))
                 }
                 HostsCmd::Off { name } | HostsCmd::On { name } => {
                     let on = matches!(other, HostsCmd::On { .. });
                     if h.set_enabled_name(name, on).unwrap_or_else(|e| fail(format!("{e:#}"))) == 0 {
-                        println!("{}", if on { asbrun::t!("{name} is already on.", "{name} zaten açık.") } else { asbrun::t!("{name} is already off.", "{name} zaten kapalı.") });
+                        println!("{}", if on { netalp::t!("{name} is already on.", "{name} zaten açık.") } else { netalp::t!("{name} is already off.", "{name} zaten kapalı.") });
                         return;
                     }
                     if on {
-                        (asbrun::t!("Hosts file: turn on {name}", "Hosts dosyası: {name} aç"), asbrun::t!("Turn {name} on in the hosts file?", "{name} hosts dosyasında açılsın mı?"))
+                        (netalp::t!("Hosts file: turn on {name}", "Hosts dosyası: {name} aç"), netalp::t!("Turn {name} on in the hosts file?", "{name} hosts dosyasında açılsın mı?"))
                     } else {
-                        (asbrun::t!("Hosts file: turn off {name}", "Hosts dosyası: {name} kapat"), asbrun::t!("Turn {name} off in the hosts file?", "{name} hosts dosyasında kapatılsın mı?"))
+                        (netalp::t!("Hosts file: turn off {name}", "Hosts dosyası: {name} kapat"), netalp::t!("Turn {name} off in the hosts file?", "{name} hosts dosyasında kapatılsın mı?"))
                     }
                 }
                 HostsCmd::Restore => unreachable!(),
@@ -455,13 +455,13 @@ fn hosts_command(action: Option<HostsCmd>, yes: bool) {
     };
     match res {
         Ok(()) => {
-            let flush = asbrun::platform::flush_dns().unwrap_or_else(|e| format!("{e:#}"));
+            let flush = netalp::platform::flush_dns().unwrap_or_else(|e| format!("{e:#}"));
             let detail = format!("{}\n{flush}", path.display());
-            log_event(asbrun::history::Kind::Repair, &title, true, &detail);
-            println!("{detail}\n✅ {}", asbrun::ts("Done.", "Tamamlandı."));
+            log_event(netalp::history::Kind::Repair, &title, true, &detail);
+            println!("{detail}\n✅ {}", netalp::ts("Done.", "Tamamlandı."));
         }
         Err(e) => {
-            log_event(asbrun::history::Kind::Repair, &title, false, &format!("{e:#}"));
+            log_event(netalp::history::Kind::Repair, &title, false, &format!("{e:#}"));
             fail(format!("{e:#}"))
         }
     }
@@ -469,26 +469,26 @@ fn hosts_command(action: Option<HostsCmd>, yes: bool) {
 
 /// Notice about a history file that couldn't be read, if not dismissed.
 fn bad_history_notice() {
-    if let Some(p) = asbrun::history::bad_file() {
+    if let Some(p) = netalp::history::bad_file() {
         println!(
             "⚠ {}\n  {}\n  {}\n",
-            asbrun::ts("Saved history couldn't be read, so it started fresh.", "Kayıtlı geçmiş okunamadı, yeniden başlatıldı."),
-            asbrun::t!("The old file was kept: {}", "Eski dosya silinmedi: {}", p.display()),
-            asbrun::ts("Hide this notice with: asbrun history dismiss", "Bu uyarıyı gizlemek için: asbrun history dismiss")
+            netalp::ts("Saved history couldn't be read, so it started fresh.", "Kayıtlı geçmiş okunamadı, yeniden başlatıldı."),
+            netalp::t!("The old file was kept: {}", "Eski dosya silinmedi: {}", p.display()),
+            netalp::ts("Hide this notice with: netalp history dismiss", "Bu uyarıyı gizlemek için: netalp history dismiss")
         );
     }
 }
 
 /// Exits with a hint when History is off.
 fn require_history() {
-    if !asbrun::history::enabled() {
-        println!("{}", asbrun::ts("History is off. Turn it on with: asbrun history on", "Geçmiş kapalı. Açmak için: asbrun history on"));
+    if !netalp::history::enabled() {
+        println!("{}", netalp::ts("History is off. Turn it on with: netalp history on", "Geçmiş kapalı. Açmak için: netalp history on"));
         std::process::exit(0);
     }
 }
 
 fn history_command(action: Option<HistoryCmd>, yes: bool) {
-    use asbrun::history;
+    use netalp::history;
     match action {
         None => {
             bad_history_notice();
@@ -496,62 +496,62 @@ fn history_command(action: Option<HistoryCmd>, yes: bool) {
                 return require_history();
             }
             let path = history::file_path().map(|p| p.display().to_string()).unwrap_or_default();
-            println!("{}\n{path}\n", asbrun::ts("History is on: saved on this computer only, for 90 days.", "Geçmiş açık: yalnızca bu bilgisayarda, 90 gün saklanır."));
+            println!("{}\n{path}\n", netalp::ts("History is on: saved on this computer only, for 90 days.", "Geçmiş açık: yalnızca bu bilgisayarda, 90 gün saklanır."));
             print_out(&history::events_report(&history::snapshot(), 20));
         }
         Some(HistoryCmd::On) => {
             history::set_enabled(true);
             println!(
                 "{}",
-                asbrun::ts(
+                netalp::ts(
                     "History is on. Saved on this computer only: your checks and repairs, speed test results and, while the app is open, hourly data totals per adapter. Kept 90 days.",
                     "Geçmiş açık. Yalnızca bu bilgisayarda saklanır: kontrolleriniz ve onarımlarınız, hız testi sonuçları ve uygulama açıkken bağdaştırıcı başına saatlik veri toplamları. 90 gün tutulur."
                 )
             );
         }
-        Some(HistoryCmd::Off) if !history::enabled() => println!("{}", asbrun::ts("History is already off.", "Geçmiş zaten kapalı.")),
+        Some(HistoryCmd::Off) if !history::enabled() => println!("{}", netalp::ts("History is already off.", "Geçmiş zaten kapalı.")),
         Some(HistoryCmd::Off) => {
-            if confirm(yes, asbrun::ts("Turn History off and delete everything saved?", "Geçmiş kapatılsın ve kaydedilenlerin hepsi silinsin mi?")) {
+            if confirm(yes, netalp::ts("Turn History off and delete everything saved?", "Geçmiş kapatılsın ve kaydedilenlerin hepsi silinsin mi?")) {
                 history::set_enabled(false);
-                println!("{}", asbrun::ts("History is off; everything saved was deleted.", "Geçmiş kapalı; kaydedilenlerin hepsi silindi."));
+                println!("{}", netalp::ts("History is off; everything saved was deleted.", "Geçmiş kapalı; kaydedilenlerin hepsi silindi."));
             }
         }
         Some(HistoryCmd::Clear) => {
-            if confirm(yes, asbrun::ts("Delete everything saved so far? Saving stays on.", "Şimdiye kadar kaydedilenlerin hepsi silinsin mi? Kayıt açık kalır.")) {
+            if confirm(yes, netalp::ts("Delete everything saved so far? Saving stays on.", "Şimdiye kadar kaydedilenlerin hepsi silinsin mi? Kayıt açık kalır.")) {
                 history::clear();
-                println!("{}", asbrun::ts("History was deleted.", "Geçmiş silindi."));
+                println!("{}", netalp::ts("History was deleted.", "Geçmiş silindi."));
             }
         }
         Some(HistoryCmd::Dismiss) => {
             history::dismiss_bad();
-            println!("{}", asbrun::ts("Notice hidden. The old file wasn't deleted.", "Uyarı gizlendi. Eski dosya silinmedi."));
+            println!("{}", netalp::ts("Notice hidden. The old file wasn't deleted.", "Uyarı gizlendi. Eski dosya silinmedi."));
         }
     }
 }
 
-fn port_list_text(rules: &[asbrun::firewall::PortRule]) -> String {
+fn port_list_text(rules: &[netalp::firewall::PortRule]) -> String {
     if rules.is_empty() {
-        return asbrun::ts("Asbrun hasn't added any port rules. Add one with: asbrun firewall port add <port>", "Asbrun henüz port kuralı eklemedi. Eklemek için: asbrun firewall port add <port>").to_string() + "\n";
+        return netalp::ts("Netalp hasn't added any port rules. Add one with: netalp firewall port add <port>", "Netalp henüz port kuralı eklemedi. Eklemek için: netalp firewall port add <port>").to_string() + "\n";
     }
     let mut out = String::new();
     for (i, r) in rules.iter().enumerate() {
-        let act = if r.spec.allow { asbrun::ts("allow", "izin") } else { asbrun::ts("block", "engel") };
+        let act = if r.spec.allow { netalp::ts("allow", "izin") } else { netalp::ts("block", "engel") };
         out.push_str(&format!("  {:>2}  {:<30} {:<6} {}\n", i + 1, r.spec.name, act, r.detail()));
     }
     out
 }
 
 fn port_command(action: PortCmd, yes: bool) {
-    use asbrun::firewall::{self, PortSpec, Proto};
+    use netalp::firewall::{self, PortSpec, Proto};
     if !firewall::ports_supported() {
         // macOS, or Linux without ufw: the platform says why.
         let probe = PortSpec { name: String::new(), ports: String::new(), proto: Proto::Tcp, allow: true, local_only: true };
-        fail(asbrun::platform::firewall_port_add("", &probe).map_or_else(|e| format!("{e:#}"), |_| String::new()));
+        fail(netalp::platform::firewall_port_add("", &probe).map_or_else(|e| format!("{e:#}"), |_| String::new()));
     }
     let rules = firewall::port_rules().unwrap_or_else(|e| fail(format!("{e:#}")));
-    let pick = |no: usize| rules.get(no.wrapping_sub(1)).cloned().unwrap_or_else(|| fail(asbrun::t!("There's no port rule {no} (see: asbrun firewall port list).", "{no} numaralı port kuralı yok (bkz. asbrun firewall port list).")));
+    let pick = |no: usize| rules.get(no.wrapping_sub(1)).cloned().unwrap_or_else(|| fail(netalp::t!("There's no port rule {no} (see: netalp firewall port list).", "{no} numaralı port kuralı yok (bkz. netalp firewall port list).")));
     let show = |s: &PortSpec| {
-        let act = if s.allow { asbrun::ts("allow", "izin ver") } else { asbrun::ts("block", "engelle") };
+        let act = if s.allow { netalp::ts("allow", "izin ver") } else { netalp::ts("block", "engelle") };
         format!("{} · {act} · {}", s.name, firewall::PortRule { id: String::new(), spec: s.clone() }.detail())
     };
     let (title, question, work): (String, String, Box<dyn FnOnce() -> anyhow::Result<String>>) = match action {
@@ -560,11 +560,11 @@ fn port_command(action: PortCmd, yes: bool) {
             let ports = firewall::parse_ports(&ports).unwrap_or_else(|e| fail(format!("{e:#}")));
             let name = firewall::clean_rule_name(name.as_deref().unwrap_or(""), &ports).unwrap_or_else(|e| fail(format!("{e:#}")));
             let spec = PortSpec { name, ports, proto: if both { Proto::Both } else if udp { Proto::Udp } else { Proto::Tcp }, allow: !block, local_only: !anywhere };
-            let mut q = asbrun::t!("Add the port rule \"{}\"?", "\"{}\" port kuralı eklensin mi?", show(&spec));
+            let mut q = netalp::t!("Add the port rule \"{}\"?", "\"{}\" port kuralı eklensin mi?", show(&spec));
             if spec.allow && !spec.local_only {
-                q = format!("{}\n{q}", asbrun::ts("This opens the port to connections from any network. If your router doesn't forward it, the internet still can't reach it.", "Bu, portu her ağdan gelen bağlantılara açar. Modeminiz bu portu yönlendirmiyorsa internetten yine erişilemez."));
+                q = format!("{}\n{q}", netalp::ts("This opens the port to connections from any network. If your router doesn't forward it, the internet still can't reach it.", "Bu, portu her ağdan gelen bağlantılara açar. Modeminiz bu portu yönlendirmiyorsa internetten yine erişilemez."));
             }
-            (asbrun::t!("Firewall: add port rule {}", "Güvenlik duvarı: {} port kuralı ekle", spec.name), q, Box::new(move || firewall::add_port_rule(&spec)))
+            (netalp::t!("Firewall: add port rule {}", "Güvenlik duvarı: {} port kuralı ekle", spec.name), q, Box::new(move || firewall::add_port_rule(&spec)))
         }
         PortCmd::Set { no, port, name, tcp, udp, both, allow, block, local, anywhere } => {
             let r = pick(no);
@@ -589,17 +589,17 @@ fn port_command(action: PortCmd, yes: bool) {
                 spec.local_only = local;
             }
             if spec == r.spec {
-                println!("{}", asbrun::ts("Nothing to change. Give what to change, e.g. --port 25566.", "Değişecek bir şey yok. Neyin değişeceğini verin, örn. --port 25566."));
+                println!("{}", netalp::ts("Nothing to change. Give what to change, e.g. --port 25566.", "Değişecek bir şey yok. Neyin değişeceğini verin, örn. --port 25566."));
                 return;
             }
-            let q = asbrun::t!("Change \"{}\" to \"{}\"?", "\"{}\" kuralı \"{}\" olarak değiştirilsin mi?", show(&r.spec), show(&spec));
+            let q = netalp::t!("Change \"{}\" to \"{}\"?", "\"{}\" kuralı \"{}\" olarak değiştirilsin mi?", show(&r.spec), show(&spec));
             let id = r.id.clone();
-            (asbrun::t!("Firewall: change port rule {}", "Güvenlik duvarı: {} port kuralını değiştir", spec.name), q, Box::new(move || firewall::update_port_rule(&id, &spec)))
+            (netalp::t!("Firewall: change port rule {}", "Güvenlik duvarı: {} port kuralını değiştir", spec.name), q, Box::new(move || firewall::update_port_rule(&id, &spec)))
         }
         PortCmd::Remove { no } => {
             let r = pick(no);
-            let q = asbrun::t!("Delete the port rule \"{}\"?", "\"{}\" port kuralı silinsin mi?", show(&r.spec));
-            (asbrun::t!("Firewall: delete port rule {}", "Güvenlik duvarı: {} port kuralını sil", r.spec.name), q, Box::new(move || firewall::remove_port_rule(&r.id)))
+            let q = netalp::t!("Delete the port rule \"{}\"?", "\"{}\" port kuralı silinsin mi?", show(&r.spec));
+            (netalp::t!("Firewall: delete port rule {}", "Güvenlik duvarı: {} port kuralını sil", r.spec.name), q, Box::new(move || firewall::remove_port_rule(&r.id)))
         }
     };
     require_admin();
@@ -608,33 +608,33 @@ fn port_command(action: PortCmd, yes: bool) {
     }
     match work() {
         Ok(msg) => {
-            log_event(asbrun::history::Kind::Repair, &title, true, &msg);
-            println!("{msg}\n✅ {}", asbrun::ts("Done.", "Tamamlandı."));
+            log_event(netalp::history::Kind::Repair, &title, true, &msg);
+            println!("{msg}\n✅ {}", netalp::ts("Done.", "Tamamlandı."));
         }
         Err(e) => {
-            log_event(asbrun::history::Kind::Repair, &title, false, &format!("{e:#}"));
+            log_event(netalp::history::Kind::Repair, &title, false, &format!("{e:#}"));
             fail(format!("{e:#}"))
         }
     }
 }
 
 fn firewall_command(action: Option<FirewallCmd>, yes: bool) {
-    use asbrun::firewall;
+    use netalp::firewall;
     let s = firewall::read().unwrap_or_else(|e| fail(format!("{e:#}")));
     let Some(action) = action else {
         let mut out = firewall::report(&s);
         if firewall::ports_supported() {
             if let Ok(p) = firewall::port_rules() {
                 if !p.is_empty() {
-                    out.push_str(&format!("\n{} ({}):\n{}", asbrun::ts("Port rules added by Asbrun", "Asbrun'un eklediği port kuralları"), p.len(), port_list_text(&p)));
+                    out.push_str(&format!("\n{} ({}):\n{}", netalp::ts("Port rules added by Netalp", "Netalp'un eklediği port kuralları"), p.len(), port_list_text(&p)));
                 }
             }
         }
         let off = firewall::turned_off();
         if !off.is_empty() {
-            out.push_str(&format!("\n{} ({}):\n", asbrun::ts("Turned off by Asbrun", "Asbrun'un kapattıkları"), off.len()));
+            out.push_str(&format!("\n{} ({}):\n", netalp::ts("Turned off by Netalp", "Netalp'un kapattıkları"), off.len()));
             for o in off {
-                out.push_str(&format!("  {:<40} {}\n", o.app, asbrun::t!("asbrun firewall on {}", "asbrun firewall on {}", o.app)));
+                out.push_str(&format!("  {:<40} {}\n", o.app, netalp::t!("netalp firewall on {}", "netalp firewall on {}", o.app)));
             }
         }
         return print_out(&out);
@@ -644,7 +644,7 @@ fn firewall_command(action: Option<FirewallCmd>, yes: bool) {
     }
     if !firewall::CAN_CHANGE {
         // Linux: explains which tool to use.
-        fail(format!("{:#}", asbrun::platform::firewall_app_off("").unwrap_err()));
+        fail(format!("{:#}", netalp::platform::firewall_app_off("").unwrap_err()));
     }
     let (target, on) = match &action {
         FirewallCmd::Off { app } => (firewall::find_target(&s, app, true).unwrap_or_else(|e| fail(format!("{e:#}"))), false),
@@ -654,16 +654,16 @@ fn firewall_command(action: Option<FirewallCmd>, yes: bool) {
             } else {
                 firewall::find_target(&s, app, false).ok()
             };
-            (t.unwrap_or_else(|| fail(asbrun::t!("Asbrun didn't turn off '{app}' (see: asbrun firewall).", "'{app}' Asbrun tarafından kapatılmadı (bkz. asbrun firewall)."))), true)
+            (t.unwrap_or_else(|| fail(netalp::t!("Netalp didn't turn off '{app}' (see: netalp firewall).", "'{app}' Netalp tarafından kapatılmadı (bkz. netalp firewall)."))), true)
         }
         FirewallCmd::Port { .. } => unreachable!("handled above"),
     };
     require_admin();
     let name = firewall::target_name(&target);
     let question = if on {
-        asbrun::t!("Turn incoming connections to {name} back on?", "{name} uygulamasına gelen bağlantılar yeniden açılsın mı?")
+        netalp::t!("Turn incoming connections to {name} back on?", "{name} uygulamasına gelen bağlantılar yeniden açılsın mı?")
     } else {
-        asbrun::t!(
+        netalp::t!(
             "Stop incoming connections to {name}? Other devices won't be able to connect to it. You can turn it back on any time.",
             "{name} uygulamasına gelen bağlantılar kapatılsın mı? Diğer cihazlar ona bağlanamaz. İstediğiniz zaman yeniden açabilirsiniz."
         )
@@ -671,43 +671,43 @@ fn firewall_command(action: Option<FirewallCmd>, yes: bool) {
     if !confirm(yes, &question) {
         return;
     }
-    let title = if on { asbrun::t!("Firewall: turn on {name}", "Güvenlik duvarı: {name} aç") } else { asbrun::t!("Firewall: turn off {name}", "Güvenlik duvarı: {name} kapat") };
+    let title = if on { netalp::t!("Firewall: turn on {name}", "Güvenlik duvarı: {name} aç") } else { netalp::t!("Firewall: turn off {name}", "Güvenlik duvarı: {name} kapat") };
     match if on { firewall::turn_on(&target) } else { firewall::turn_off(&target) } {
         Ok(msg) => {
-            log_event(asbrun::history::Kind::Repair, &title, true, &msg);
-            println!("{msg}\n✅ {}", asbrun::ts("Done.", "Tamamlandı."));
+            log_event(netalp::history::Kind::Repair, &title, true, &msg);
+            println!("{msg}\n✅ {}", netalp::ts("Done.", "Tamamlandı."));
         }
         Err(e) => {
-            log_event(asbrun::history::Kind::Repair, &title, false, &format!("{e:#}"));
+            log_event(netalp::history::Kind::Repair, &title, false, &format!("{e:#}"));
             fail(format!("{e:#}"))
         }
     }
 }
 
 fn wifi_command() {
-    println!("→ {}", asbrun::ts("Scanning Wi-Fi networks...", "Wi-Fi ağları taranıyor..."));
+    println!("→ {}", netalp::ts("Scanning Wi-Fi networks...", "Wi-Fi ağları taranıyor..."));
     match wifi::scan() {
         Ok(Some(scan)) => {
             let rec = wifi::recommend(&scan);
             println!("{}", wifi::report(&scan, &rec));
         }
         Ok(None) => {
-            println!("{}", asbrun::ts("No Wi-Fi adapter found on this device.", "Bu cihazda Wi-Fi bağdaştırıcısı bulunamadı."));
+            println!("{}", netalp::ts("No Wi-Fi adapter found on this device.", "Bu cihazda Wi-Fi bağdaştırıcısı bulunamadı."));
         }
         Err(e) => fail(format!("{e:#}")),
     }
 }
 
 fn ping_command(target: &str, count: usize) {
-    use asbrun::probe;
+    use netalp::probe;
     let ip = probe::resolve(target).unwrap_or_else(|e| fail(format!("{e:#}")));
-    println!("→ {}", asbrun::t!("Pinging {target} ({ip}) {count} times...", "{target} ({ip}) {count} kez ping'leniyor..."));
+    println!("→ {}", netalp::t!("Pinging {target} ({ip}) {count} times...", "{target} ({ip}) {count} kez ping'leniyor..."));
     let mut replies = Vec::new();
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let res = probe::ping(ip, count, &cancel, &mut |i, r| {
         match r {
             Some(ms) => println!("  {:>3}  {}", i + 1, probe::fmt_ms(ms)),
-            None => println!("  {:>3}  {}", i + 1, asbrun::ts("lost", "kayıp")),
+            None => println!("  {:>3}  {}", i + 1, netalp::ts("lost", "kayıp")),
         }
         replies.push(r);
     });
@@ -715,7 +715,7 @@ fn ping_command(target: &str, count: usize) {
         fail(format!("{e:#}"));
     }
     let report = probe::ping_report(target, ip, &replies);
-    log_event(asbrun::history::Kind::Test, &asbrun::t!("Ping {target}", "Ping {target}"), true, &report);
+    log_event(netalp::history::Kind::Test, &netalp::t!("Ping {target}", "Ping {target}"), true, &report);
     // The per-ping lines were already printed; show the summary lines only.
     for line in report.lines().skip(1 + replies.len()) {
         println!("{line}");
@@ -723,11 +723,11 @@ fn ping_command(target: &str, count: usize) {
 }
 
 fn live_command() {
-    use asbrun::live;
-    let adapters = asbrun::adapters::read().unwrap_or_else(|e| fail(format!("{e:#}")));
-    let Some(a) = adapters.iter().find(|a| a.in_use()) else { fail(asbrun::ts("Not connected to a network.", "Bir ağa bağlı değilsiniz.")) };
+    use netalp::live;
+    let adapters = netalp::adapters::read().unwrap_or_else(|e| fail(format!("{e:#}")));
+    let Some(a) = adapters.iter().find(|a| a.in_use()) else { fail(netalp::ts("Not connected to a network.", "Bir ağa bağlı değilsiniz.")) };
     let name = live::counter_name(a);
-    println!("→ {} ({})", a.name, asbrun::ts("Ctrl+C stops", "durdurmak için Ctrl+C"));
+    println!("→ {} ({})", a.name, netalp::ts("Ctrl+C stops", "durdurmak için Ctrl+C"));
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let mut prev: Option<(std::time::Instant, live::Counter)> = None;
     let res = live::watch(&cancel, &mut |snap| {
@@ -746,14 +746,14 @@ fn live_command() {
 }
 
 fn ethernet_command(watch: bool) {
-    use asbrun::ethernet;
+    use netalp::ethernet;
     let first = ethernet::read().unwrap_or_else(|e| fail(format!("{e:#}")));
     if first.is_empty() {
-        println!("{}", asbrun::ts("No Ethernet adapter found on this device.", "Bu cihazda Ethernet bağdaştırıcısı bulunamadı."));
+        println!("{}", netalp::ts("No Ethernet adapter found on this device.", "Bu cihazda Ethernet bağdaştırıcısı bulunamadı."));
         return;
     }
     let later = if watch {
-        println!("→ {}", asbrun::ts("Watching the counters for 10 seconds...", "Sayaçlar 10 saniye izleniyor..."));
+        println!("→ {}", netalp::ts("Watching the counters for 10 seconds...", "Sayaçlar 10 saniye izleniyor..."));
         std::thread::sleep(std::time::Duration::from_secs(10));
         Some(ethernet::read().unwrap_or_else(|e| fail(format!("{e:#}"))))
     } else {
@@ -771,11 +771,11 @@ fn ethernet_command(watch: bool) {
 }
 
 fn dns_bench_command() {
-    use asbrun::dnsbench;
+    use netalp::dnsbench;
     let servers = dnsbench::servers(&dnsbench::current_dns());
     println!(
         "→ {}",
-        asbrun::t!(
+        netalp::t!(
             "Asking {} DNS servers for {} popular names, {} times each...",
             "{} DNS sunucusuna {} yaygın ad {} kez soruluyor...",
             servers.len(),
@@ -790,10 +790,10 @@ fn dns_bench_command() {
 }
 
 fn speed_command() {
-    use asbrun::speedtest::{self, Phase};
+    use netalp::speedtest::{self, Phase};
     println!(
         "→ {}",
-        asbrun::ts(
+        netalp::ts(
             "Testing with Cloudflare's speed test (speed.cloudflare.com). Depending on your speed this uses about 20 MB to 1.3 GB of data...",
             "Cloudflare hız testiyle ölçülüyor (speed.cloudflare.com). Hızınıza göre yaklaşık 20 MB ile 1,3 GB arası veri kullanır..."
         )
@@ -804,9 +804,9 @@ fn speed_command() {
         if r.phase != shown {
             shown = r.phase;
             match r.phase {
-                Some(Phase::Latency) => println!("  {}", asbrun::ts("Latency...", "Gecikme...")),
-                Some(Phase::Download) => println!("  {}", asbrun::ts("Download...", "İndirme...")),
-                Some(Phase::Upload) => println!("  {}", asbrun::ts("Upload...", "Yükleme...")),
+                Some(Phase::Latency) => println!("  {}", netalp::ts("Latency...", "Gecikme...")),
+                Some(Phase::Download) => println!("  {}", netalp::ts("Download...", "İndirme...")),
+                Some(Phase::Upload) => println!("  {}", netalp::ts("Upload...", "Yükleme...")),
                 None => {}
             }
         }
@@ -814,14 +814,14 @@ fn speed_command() {
     .unwrap_or_else(|e| fail(format!("{e:#}")));
     let report = speedtest::report(&r);
     speedtest::save_to_history(&r);
-    log_event(asbrun::history::Kind::Test, asbrun::ts("Speed test", "Hız testi"), true, &report);
+    log_event(netalp::history::Kind::Test, netalp::ts("Speed test", "Hız testi"), true, &report);
     println!("\n{report}");
 }
 
 fn trace_command(target: &str) {
-    use asbrun::probe;
+    use netalp::probe;
     let ip = probe::resolve(target).unwrap_or_else(|e| fail(format!("{e:#}")));
-    println!("→ {}", asbrun::t!("Tracing the route to {target} ({ip})...", "{target} ({ip}) için yol izleniyor..."));
+    println!("→ {}", netalp::t!("Tracing the route to {target} ({ip})...", "{target} ({ip}) için yol izleniyor..."));
     let mut hops = Vec::new();
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let res = probe::trace(ip, &cancel, &mut |h| {
@@ -832,19 +832,19 @@ fn trace_command(target: &str) {
         fail(format!("{e:#}"));
     }
     if !hops.iter().any(|h| h.reached) {
-        println!("{}", asbrun::ts("The target wasn't reached.", "Hedefe ulaşılamadı."));
+        println!("{}", netalp::ts("The target wasn't reached.", "Hedefe ulaşılamadı."));
     }
-    log_event(asbrun::history::Kind::Test, &asbrun::t!("Traceroute {target}", "Traceroute {target}"), true, &probe::trace_report(target, ip, &hops));
+    log_event(netalp::history::Kind::Test, &netalp::t!("Traceroute {target}", "Traceroute {target}"), true, &probe::trace_report(target, ip, &hops));
 }
 
 fn adapters_command(all: bool) {
-    let list = match asbrun::adapters::read() {
+    let list = match netalp::adapters::read() {
         Ok(l) => l,
         Err(e) => fail(format!("{e:#}")),
     };
     let shown: Vec<_> = list.iter().filter(|a| all || (a.up && !a.is_virtual)).collect();
     if shown.is_empty() {
-        println!("{}", asbrun::ts("No connected network adapters.", "Bağlı ağ bağdaştırıcısı yok."));
+        println!("{}", netalp::ts("No connected network adapters.", "Bağlı ağ bağdaştırıcısı yok."));
     }
     let blocks: Vec<String> = shown.iter().map(|a| a.details()).collect();
     print_out(&blocks.join("
@@ -854,33 +854,33 @@ fn adapters_command(all: bool) {
         println!(
             "
 {}",
-            asbrun::t!(
-                "{hidden} disconnected or virtual adapter(s) hidden; show them with: asbrun adapters --all",
-                "{hidden} bağlı olmayan veya sanal bağdaştırıcı gizlendi; göstermek için: asbrun adapters --all"
+            netalp::t!(
+                "{hidden} disconnected or virtual adapter(s) hidden; show them with: netalp adapters --all",
+                "{hidden} bağlı olmayan veya sanal bağdaştırıcı gizlendi; göstermek için: netalp adapters --all"
             )
         );
     }
 }
 
 fn backup_command() {
-    match asbrun::backup::load() {
+    match netalp::backup::load() {
         Some(b) => println!(
             "{}\n{}\n\n{}",
-            asbrun::t!("Original settings saved on {}:", "{} tarihinde kaydedilen orijinal ayarlar:", b.created),
+            netalp::t!("Original settings saved on {}:", "{} tarihinde kaydedilen orijinal ayarlar:", b.created),
             b.summary(),
-            asbrun::ts("Restore them with: asbrun restore", "Geri yüklemek için: asbrun restore")
+            netalp::ts("Restore them with: netalp restore", "Geri yüklemek için: netalp restore")
         ),
         None => println!(
             "{}",
-            asbrun::ts(
-                "No backup yet. Asbrun saves your current DNS and proxy settings before its first change.",
-                "Henüz yedek yok. Asbrun, ilk değişiklikten önce mevcut DNS ve proxy ayarlarınızı kaydeder."
+            netalp::ts(
+                "No backup yet. Netalp saves your current DNS and proxy settings before its first change.",
+                "Henüz yedek yok. Netalp, ilk değişiklikten önce mevcut DNS ve proxy ayarlarınızı kaydeder."
             )
         ),
     }
 }
 
-/// Prints to stdout, ignoring a closed pipe (e.g. `asbrun licenses | more`).
+/// Prints to stdout, ignoring a closed pipe (e.g. `netalp licenses | more`).
 fn print_out(text: &str) {
     let mut out = std::io::stdout().lock();
     let _ = out.write_all(text.as_bytes()).and_then(|()| out.flush());
@@ -891,24 +891,24 @@ fn about_command() {
     let n = third_party::components().len();
     let issues = format!("{}/issues", third_party::REPOSITORY_URL);
     let rows = [
-        (asbrun::ts("License", "Lisans"), format!("{} ({})", third_party::APP_LICENSE, asbrun::ts("free and open source", "ücretsiz ve açık kaynak"))),
+        (netalp::ts("License", "Lisans"), format!("{} ({})", third_party::APP_LICENSE, netalp::ts("free and open source", "ücretsiz ve açık kaynak"))),
         (
-            asbrun::ts("Third-party", "Üçüncü taraf"),
-            asbrun::t!(
-                "{n} components, each under its own license (asbrun licenses)",
-                "{n} bileşen, her biri kendi lisansıyla (asbrun licenses)"
+            netalp::ts("Third-party", "Üçüncü taraf"),
+            netalp::t!(
+                "{n} components, each under its own license (netalp licenses)",
+                "{n} bileşen, her biri kendi lisansıyla (netalp licenses)"
             ),
         ),
-        (asbrun::ts("Source code", "Kaynak kod"), third_party::REPOSITORY_URL.to_string()),
-        (asbrun::ts("Report an issue", "Sorun bildir"), issues),
-        (asbrun::ts("Privacy policy", "Gizlilik politikası"), third_party::PRIVACY_URL.to_string()),
-        (asbrun::ts("Buy me a coffee", "Kahve ısmarla"), asbrun::DONATE_URL.to_string()),
+        (netalp::ts("Source code", "Kaynak kod"), third_party::REPOSITORY_URL.to_string()),
+        (netalp::ts("Report an issue", "Sorun bildir"), issues),
+        (netalp::ts("Privacy policy", "Gizlilik politikası"), third_party::PRIVACY_URL.to_string()),
+        (netalp::ts("Buy me a coffee", "Kahve ısmarla"), netalp::DONATE_URL.to_string()),
     ];
     let w = rows.iter().map(|(k, _)| k.chars().count()).max().unwrap_or(0);
     let mut out = format!(
-        "Asbrun {v} ({})\n{}\n\n",
-        asbrun::os_name(),
-        asbrun::ts(
+        "Netalp {v} ({})\n{}\n\n",
+        netalp::os_name(),
+        netalp::ts(
             "Flush DNS, renew your IP, switch DNS providers, manage the system proxy and find the clearest Wi-Fi channel.",
             "DNS önbelleğini temizleyin, IP adresini yenileyin, DNS sağlayıcısını değiştirin, sistem proxy'sini yönetin ve en boş Wi-Fi kanalını bulun."
         )
@@ -918,9 +918,9 @@ fn about_command() {
     }
     out.push_str(&format!(
         "\n{}\n",
-        asbrun::ts(
-            "Asbrun works entirely on your computer: no account, no telemetry, no analytics.",
-            "Asbrun tamamen bilgisayarınızda çalışır: hesap, telemetri veya analiz yok."
+        netalp::ts(
+            "Netalp works entirely on your computer: no account, no telemetry, no analytics.",
+            "Netalp tamamen bilgisayarınızda çalışır: hesap, telemetri veya analiz yok."
         )
     ));
     print_out(&out);
@@ -928,7 +928,7 @@ fn about_command() {
 
 fn main() {
     let cli = Cli::parse();
-    // --lang wins; otherwise ASBRUN_LANG / saved preference / English.
+    // --lang wins; otherwise NETALP_LANG / saved preference / English.
     match cli.lang {
         Some(l) => i18n::set_lang(l),
         None => {
@@ -948,12 +948,12 @@ fn main() {
         Cmd::Speed { history: true } => {
             bad_history_notice();
             require_history();
-            return print_out(&asbrun::history::speeds_report(&asbrun::history::snapshot()));
+            return print_out(&netalp::history::speeds_report(&netalp::history::snapshot()));
         }
         Cmd::Usage { days } => {
             bad_history_notice();
             require_history();
-            return print_out(&asbrun::history::usage_report(&asbrun::history::snapshot(), days as i64));
+            return print_out(&netalp::history::usage_report(&netalp::history::snapshot(), days as i64));
         }
         Cmd::History { action } => return history_command(action, cli.yes),
         Cmd::Check { fix } => return check_command(fix, cli.yes),
@@ -961,22 +961,22 @@ fn main() {
         Cmd::Hosts { action } => return hosts_command(action, cli.yes),
         Cmd::Ethernet { watch } => return ethernet_command(watch),
         Cmd::Live => return live_command(),
-        Cmd::Privacy => match asbrun::privacy::read() {
+        Cmd::Privacy => match netalp::privacy::read() {
             Ok(i) => {
-                print_out(&asbrun::privacy::report(&i));
+                print_out(&netalp::privacy::report(&i));
                 return;
             }
             Err(e) => fail(format!("{e:#}")),
         },
-        Cmd::Connections { listening } => match asbrun::connections::read() {
+        Cmd::Connections { listening } => match netalp::connections::read() {
             Ok(c) => {
-                print_out(&asbrun::connections::report(&c, listening));
+                print_out(&netalp::connections::report(&c, listening));
                 return;
             }
             Err(e) => fail(format!("{e:#}")),
         },
-        Cmd::Devices => match asbrun::devices::scan() {
-            Ok(lan) => return print_out(&asbrun::devices::report(&lan)),
+        Cmd::Devices => match netalp::devices::scan() {
+            Ok(lan) => return print_out(&netalp::devices::report(&lan)),
             Err(e) => fail(format!("{e:#}")),
         },
         _ => {}

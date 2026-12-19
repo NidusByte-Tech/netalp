@@ -1,4 +1,4 @@
-//! Ping and traceroute (Tests › Ping & traceroute, `asbrun ping`, `asbrun trace`).
+//! Ping and traceroute (Tests › Ping & traceroute, `netalp ping`, `netalp trace`).
 //!
 //! Packets go only to the host the user typed, and only when they start a
 //! test. Windows uses the system ICMP API (iphlpapi.dll), so no localized
@@ -381,7 +381,7 @@ mod sys {
     }
 
     fn echo6(h: &Handle, ip: Ipv6Addr, ttl: u8) -> Option<(Ipv6Addr, u32, f64)> {
-        let data = *b"asbrun-probe-asbrun-probe-asbrun";
+        let data = *b"netalp-probe-netalp-probe-netalp";
         let opts = IpOptionInformation { ttl, tos: 0, flags: 0, options_size: 0, options_data: std::ptr::null_mut() };
         let src = SockaddrIn6 { family: AF_INET6, port: 0, flowinfo: 0, addr: [0; 16], scope_id: 0 };
         let dst = SockaddrIn6 { family: AF_INET6, port: 0, flowinfo: 0, addr: ip.octets(), scope_id: 0 };
@@ -418,7 +418,7 @@ mod sys {
     }
 
     fn echo4(h: &Handle, ip: Ipv4Addr, ttl: u8) -> Option<(Ipv4Addr, u32, f64)> {
-        let data = *b"asbrun-probe-asbrun-probe-asbrun";
+        let data = *b"netalp-probe-netalp-probe-netalp";
         let opts = IpOptionInformation { ttl, tos: 0, flags: 0, options_size: 0, options_data: std::ptr::null_mut() };
         let mut buf = vec![0u8; std::mem::size_of::<IcmpEchoReply>() + data.len() + 64];
         let start = Instant::now();

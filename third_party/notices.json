@@ -406,7 +406,7 @@
     "Copyright 2024 Zeeshan Ali Khan."
    ],
    "note": "",
-   "review": "RV-accesskit_unix-0.13.1: src/executor.rs:6-8 is derived from zbus ('Copyright 2024 Zeeshan Ali Khan. Licensed under the MIT license'); Asbrun uses accesskit_unix under MIT, whose text is included; the line is added to the notices",
+   "review": "RV-accesskit_unix-0.13.1: src/executor.rs:6-8 is derived from zbus ('Copyright 2024 Zeeshan Ali Khan. Licensed under the MIT license'); Netalp uses accesskit_unix under MIT, whose text is included; the line is added to the notices",
    "texts": [
     {
      "title": "MIT",
@@ -512,7 +512,7 @@
    "copyright": [
     "Copyright (C) Jonas Schievink <jonasschievink@gmail.com>"
    ],
-   "note": "Also linked into the binaries by the Rust standard library (linkage toolchain-static) on macos, linux. manual.json records 0BSD for the std copy; Asbrun relies on MIT for both copies (an alternative of the same expression; its text is included). Statically linked from the Rust 1.100.1 sysroot (version from library/Cargo.lock at tag 1.100.1; crates.io checksum verified), not from NetFix's own Cargo.lock. Dependency of miniz_oxide. std only depends on it outside windows-msvc (std's backtrace symbolizer; library/std/Cargo.toml cfg(not(all(windows, target_env = \"msvc\")))), so it is not in the Windows (MSVC) release. Its LICENSE-MIT has no copyright line; the only one is in LICENSE-0BSD. The same version is also in NetFix's own Cargo.lock.",
+   "note": "Also linked into the binaries by the Rust standard library (linkage toolchain-static) on macos, linux. manual.json records 0BSD for the std copy; Netalp relies on MIT for both copies (an alternative of the same expression; its text is included). Statically linked from the Rust 1.100.1 sysroot (version from library/Cargo.lock at tag 1.100.1; crates.io checksum verified), not from NetFix's own Cargo.lock. Dependency of miniz_oxide. std only depends on it outside windows-msvc (std's backtrace symbolizer; library/std/Cargo.toml cfg(not(all(windows, target_env = \"msvc\")))), so it is not in the Windows (MSVC) release. Its LICENSE-MIT has no copyright line; the only one is in LICENSE-0BSD. The same version is also in NetFix's own Cargo.lock.",
    "texts": [
     {
      "title": "LICENSE-0BSD",
@@ -1518,7 +1518,7 @@
     "Copyright (c) 2015 Andrew Gallant"
    ],
    "note": "",
-   "review": "EX-byteorder: byteorder-1.5.1/COPYING: 'dual-licensed under the Unlicense and MIT licenses'; ships LICENSE-MIT and UNLICENSE; Asbrun uses MIT.",
+   "review": "EX-byteorder: byteorder-1.5.1/COPYING: 'dual-licensed under the Unlicense and MIT licenses'; ships LICENSE-MIT and UNLICENSE; Netalp uses MIT.",
    "texts": [
     {
      "title": "COPYING",
@@ -1550,7 +1550,7 @@
     "Copyright (c) 2015 Andrew Gallant"
    ],
    "note": "",
-   "review": "EX-byteorder-lite: byteorder-lite-0.1.0 ships LICENSE-MIT and UNLICENSE; Asbrun uses MIT.",
+   "review": "EX-byteorder-lite: byteorder-lite-0.1.0 ships LICENSE-MIT and UNLICENSE; Netalp uses MIT.",
    "texts": [
     {
      "title": "LICENSE-MIT",
@@ -1732,7 +1732,7 @@
     "Copyright (c) 2015 The Rust Project Developers"
    ],
    "note": "",
-   "review": "RV-clap_builder-4.6.10: src/parser/matches/arg_matches.rs:1615-1618 adapts vec_map code ('license: MIT - Copyright (c) 2015 The Rust Project Developers'); Asbrun uses clap_builder under MIT, whose text is included",
+   "review": "RV-clap_builder-4.6.10: src/parser/matches/arg_matches.rs:1615-1618 adapts vec_map code ('license: MIT - Copyright (c) 2015 The Rust Project Developers'); Netalp uses clap_builder under MIT, whose text is included",
    "texts": [
     {
      "title": "LICENSE-APACHE",
@@ -2445,7 +2445,7 @@
     "Copyright (c) 2016 Jelte Fennema"
    ],
    "note": "",
-   "review": "RV-derive_more-2.1.1: src/as_dyn_error.rs:1-15 credits thiserror 2.0.3 ('dual licensed under Apache License, Version 2.0 and MIT'); Asbrun takes that code under MIT like the crate; no copyright line is given there",
+   "review": "RV-derive_more-2.1.1: src/as_dyn_error.rs:1-15 credits thiserror 2.0.3 ('dual licensed under Apache License, Version 2.0 and MIT'); Netalp takes that code under MIT like the crate; no copyright line is given there",
    "texts": [
     {
      "title": "LICENSE",
@@ -4455,7 +4455,7 @@
     "Copyright 2015 The Rust Project Developers."
    ],
    "note": "",
-   "review": "RV-icu_provider-2.4.0: src/marker.rs:250-262: fxhash_32 is adapted from rustc-hash ('Copyright 2015 The Rust Project Developers', Apache-2.0 OR MIT); Asbrun takes it under MIT (standard text included); the line is added",
+   "review": "RV-icu_provider-2.4.0: src/marker.rs:250-262: fxhash_32 is adapted from rustc-hash ('Copyright 2015 The Rust Project Developers', Apache-2.0 OR MIT); Netalp takes it under MIT (standard text included); the line is added",
    "texts": [
     {
      "title": "LICENSE",
@@ -5032,7 +5032,7 @@
     "Copyright (c) 2021-2022 Alexei Sibidanov."
    ],
    "note": "",
-   "review": "RV-libm-0.2.16: LICENSE.txt: 'rust-lang/libm as a whole is available for use under the MIT license'; the Apache-2.0 text there applies to contributions, Asbrun uses MIT; the Sun Microsystems (fdlibm via musl) and other math notices in src/math/* are listed in LICENSE.txt's musl section (extracted as copyright lines); src/math/cbrt.rs is CORE-MATH code under MIT ('SPDX-License-Identifier: MIT'); src/math/generic/*.rs are 'MIT OR Apache-2.0', satisfied by MIT",
+   "review": "RV-libm-0.2.16: LICENSE.txt: 'rust-lang/libm as a whole is available for use under the MIT license'; the Apache-2.0 text there applies to contributions, Netalp uses MIT; the Sun Microsystems (fdlibm via musl) and other math notices in src/math/* are listed in LICENSE.txt's musl section (extracted as copyright lines); src/math/cbrt.rs is CORE-MATH code under MIT ('SPDX-License-Identifier: MIT'); src/math/generic/*.rs are 'MIT OR Apache-2.0', satisfied by MIT",
    "texts": [
     {
      "title": "LICENSE.txt",
@@ -5176,7 +5176,7 @@
     "Copyright (c) 2009-2015 by the contributors listed in CREDITS.TXT"
    ],
    "note": "The installed sysroot's libcompiler_builtins rlib contains 33 (x86_64-pc-windows-gnu, x86_64-unknown-linux-gnu) / 37 (x86_64-apple-darwin) C objects compiled from compiler-rt (absvdi2.o, int_util.o, popcountdi2.o, ...); the linker only pulls in members that are referenced. src/llvm-project at tag 1.100.1 is the commit above; that the dist build compiled exactly these sources is inferred, not verifiable from the binary. Not inspected for x86_64-pc-windows-msvc or aarch64-apple-darwin (their rust-std is not installed locally). The LLVM exception waives Apache-2.0 sections 4(a), 4(b) and 4(d) for portions embedded in object code, so the notice is good practice rather than strictly required. Legacy code is NCSA OR MIT; MIT chosen.",
-   "review": "EX-llvm-compiler-rt: licenses/rust/1.100.1/llvm-compiler-rt/LICENSE.TXT: Apache-2.0 WITH LLVM-exception plus the legacy license, 'dual licensed under both the University of Illinois \"BSD-Like\" license and the MIT license' (line 240); Asbrun takes MIT.",
+   "review": "EX-llvm-compiler-rt: licenses/rust/1.100.1/llvm-compiler-rt/LICENSE.TXT: Apache-2.0 WITH LLVM-exception plus the legacy license, 'dual licensed under both the University of Illinois \"BSD-Like\" license and the MIT license' (line 240); Netalp takes MIT.",
    "texts": [
     {
      "title": "LLVM compiler-rt LICENSE.TXT",
@@ -5377,7 +5377,7 @@
     "Copyright (c) 2015 Andrew Gallant"
    ],
    "note": "Also linked into the binaries by the Rust standard library (linkage toolchain-static) on macos, linux. Statically linked from the Rust 1.100.1 sysroot (version from library/Cargo.lock at tag 1.100.1; crates.io checksum verified), not from NetFix's own Cargo.lock. Dependency of object. std only depends on it outside windows-msvc (std's backtrace symbolizer; library/std/Cargo.toml cfg(not(all(windows, target_env = \"msvc\")))), so it is not in the Windows (MSVC) release. The same version is also in NetFix's own Cargo.lock (de-duplicate by name+version if wanted).",
-   "review": "EX-memchr: memchr-2.8.3/COPYING: 'dual-licensed under the Unlicense and MIT licenses'; Asbrun (and the std copy in manual.json) uses MIT (LICENSE-MIT).; EX-memchr: memchr-2.8.3/COPYING: 'dual-licensed under the Unlicense and MIT licenses'; Asbrun (and the std copy in manual.json) uses MIT (LICENSE-MIT).",
+   "review": "EX-memchr: memchr-2.8.3/COPYING: 'dual-licensed under the Unlicense and MIT licenses'; Netalp (and the std copy in manual.json) uses MIT (LICENSE-MIT).; EX-memchr: memchr-2.8.3/COPYING: 'dual-licensed under the Unlicense and MIT licenses'; Netalp (and the std copy in manual.json) uses MIT (LICENSE-MIT).",
    "texts": [
     {
      "title": "COPYING",
@@ -7403,7 +7403,7 @@
    "linkage": "static",
    "copyright": [],
    "note": "",
-   "review": "RV-serde_json-1.0.154: serde_json-1.0.154 ships LICENSE-APACHE, LICENSE-MIT without a copyright line; upstream serde-rs/json @ f51fa15a root license files have no copyright line either: no notice exists to reproduce; attribution = Cargo authors (none) and repository; src/lexical/mod.rs:1-10: 'Dual licensed as MIT and Apache 2.0 just like the rest of serde_json, but copyright Alexander Huszagh' (lexical float parser); src/lib.rs:435-436 compiles mod lexical only with feature float_roundtrip, which is not enabled (features: default, std): not compiled into Asbrun",
+   "review": "RV-serde_json-1.0.154: serde_json-1.0.154 ships LICENSE-APACHE, LICENSE-MIT without a copyright line; upstream serde-rs/json @ f51fa15a root license files have no copyright line either: no notice exists to reproduce; attribution = Cargo authors (none) and repository; src/lexical/mod.rs:1-10: 'Dual licensed as MIT and Apache 2.0 just like the rest of serde_json, but copyright Alexander Huszagh' (lexical float parser); src/lib.rs:435-436 compiles mod lexical only with feature float_roundtrip, which is not enabled (features: default, std): not compiled into Netalp",
    "texts": [
     {
      "title": "LICENSE-APACHE",
@@ -8291,7 +8291,7 @@
     "Copyright (c) 2015 Andrew Gallant"
    ],
    "note": "",
-   "review": "EX-termcolor: termcolor-1.4.1/COPYING: 'dual-licensed under the Unlicense and MIT licenses'; ships LICENSE-MIT and UNLICENSE; Asbrun uses MIT.",
+   "review": "EX-termcolor: termcolor-1.4.1/COPYING: 'dual-licensed under the Unlicense and MIT licenses'; ships LICENSE-MIT and UNLICENSE; Netalp uses MIT.",
    "texts": [
     {
      "title": "COPYING",
@@ -9107,7 +9107,7 @@
     "Copyright 2020 the Vello Authors"
    ],
    "note": "",
-   "review": "RV-vello_shaders-0.6.0: README.md:62: files in shader/ and src/cpu are 'alternatively licensed under the Unlicense' (shader/UNLICENSE, headers 'Apache-2.0 OR MIT OR Unlicense'); Asbrun uses them under MIT like the rest of the crate; the Unlicense option is not taken",
+   "review": "RV-vello_shaders-0.6.0: README.md:62: files in shader/ and src/cpu are 'alternatively licensed under the Unlicense' (shader/UNLICENSE, headers 'Apache-2.0 OR MIT OR Unlicense'); Netalp uses them under MIT like the rest of the crate; the Unlicense option is not taken",
    "texts": [
     {
      "title": "LICENSE-APACHE",
@@ -9417,7 +9417,7 @@
     "Copyright (c) 2017 Andrew Gallant"
    ],
    "note": "",
-   "review": "EX-winapi-util: winapi-util-0.1.11/COPYING: 'dual-licensed under the Unlicense and MIT licenses'; ships LICENSE-MIT and UNLICENSE; Asbrun uses MIT.",
+   "review": "EX-winapi-util: winapi-util-0.1.11/COPYING: 'dual-licensed under the Unlicense and MIT licenses'; ships LICENSE-MIT and UNLICENSE; Netalp uses MIT.",
    "texts": [
     {
      "title": "COPYING",
@@ -9743,7 +9743,7 @@
     "Copyright 2019 x11rb Contributers"
    ],
    "note": "",
-   "review": "RV-x11rb-0.13.2: src/cursor/*.rs (libxcb-cursor port) is behind #[cfg(feature = \"cursor\")] (src/lib.rs:167) and the cursor feature is not enabled: not compiled into Asbrun",
+   "review": "RV-x11rb-0.13.2: src/cursor/*.rs (libxcb-cursor port) is behind #[cfg(feature = \"cursor\")] (src/lib.rs:167) and the cursor feature is not enabled: not compiled into Netalp",
    "texts": [
     {
      "title": "LICENSE-APACHE",
@@ -9769,7 +9769,7 @@
     "Copyright 2019 x11rb Contributers"
    ],
    "note": "",
-   "review": "RV-x11rb-protocol-0.13.2: the Ingo Bürk lines are in #[cfg(test)] mod test of src/resource_manager/matcher.rs:343 and parser.rs:269: test-only, not compiled into Asbrun",
+   "review": "RV-x11rb-protocol-0.13.2: the Ingo Bürk lines are in #[cfg(test)] mod test of src/resource_manager/matcher.rs:343 and parser.rs:269: test-only, not compiled into Netalp",
    "texts": [
     {
      "title": "LICENSE-APACHE",
@@ -9837,7 +9837,7 @@
     "Copyright (c) 2022-2023 John Nunley"
    ],
    "note": "",
-   "review": "RV-xkeysym-0.2.1: the Dan Nicholson MIT block is inside #[cfg(test)] mod tests (src/lib.rs:1199): test-only, not compiled into Asbrun",
+   "review": "RV-xkeysym-0.2.1: the Dan Nicholson MIT block is inside #[cfg(test)] mod tests (src/lib.rs:1199): test-only, not compiled into Netalp",
    "texts": [
     {
      "title": "LICENSE-APACHE",

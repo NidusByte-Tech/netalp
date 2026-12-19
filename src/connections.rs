@@ -1,4 +1,4 @@
-//! Apps & connections (Monitor › Apps, `asbrun connections`).
+//! Apps & connections (Monitor › Apps, `netalp connections`).
 //!
 //! A read-only snapshot of the sockets the system lists: which apps have
 //! connections open, to which address and port, and which apps wait for

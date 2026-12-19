@@ -1,19 +1,19 @@
 [package]
-name = "asbrun"
-version = "0.11.0"
+name = "netalp"
+version = "0.12.0"
 edition = "2021"
-description = "Asbrun, a cross-platform network management utility: flush DNS, renew IP, switch DNS, manage the proxy and find the clearest Wi-Fi channel"
+description = "Netalp, a cross-platform network management utility: flush DNS, renew IP, switch DNS, manage the proxy and find the clearest Wi-Fi channel"
 license = "MIT"
-repository = "https://github.com/berksemerci/netfix"
+repository = "https://github.com/berksemerci/netalp"
 keywords = ["dns", "network", "wifi", "proxy", "dioxus"]
 categories = ["network-programming", "command-line-utilities"]
-default-run = "asbrun-gui"
+default-run = "netalp-gui"
 
 [dependencies]
 anyhow = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions"] }
-# GUI: Dioxus on the Blitz HTML/CSS engine, wired up directly (src/bin/asbrun-gui/shell.rs)
+# GUI: Dioxus on the Blitz HTML/CSS engine, wired up directly (src/bin/netalp-gui/shell.rs)
 # instead of through the dioxus-native wrapper: no networking, no dev-server or
 # hot-reload code. The UI never fetches anything.
 dioxus-core = "=0.7.10"

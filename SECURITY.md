@@ -1,7 +1,7 @@
 # Security Policy
 
-Asbrun runs with administrator/root rights and changes system network settings, so we take
-security reports seriously. Thank you for helping keep Asbrun and its users safe.
+Netalp runs with administrator/root rights and changes system network settings, so we take
+security reports seriously. Thank you for helping keep Netalp and its users safe.
 
 ## Supported versions
 
@@ -9,7 +9,7 @@ Only the **latest release** receives security fixes. Please update before report
 
 | Version | Supported |
 |---|---|
-| Latest release ([Releases](https://github.com/berksemerci/netfix/releases/latest)) | ✅ |
+| Latest release ([Releases](https://github.com/berksemerci/netalp/releases/latest)) | ✅ |
 | Older releases | ❌ |
 
 ## Reporting a vulnerability
@@ -17,12 +17,12 @@ Only the **latest release** receives security fixes. Please update before report
 **Please do not open a public issue for security problems.**
 
 Report privately through GitHub instead:
-**[Report a vulnerability](https://github.com/berksemerci/netfix/security/advisories/new)**
+**[Report a vulnerability](https://github.com/berksemerci/netalp/security/advisories/new)**
 (repository *Security* tab › *Report a vulnerability*).
 
 Please include:
 
-- **Version and platform:** the Asbrun version and your OS (Windows / macOS / Linux, with version).
+- **Version and platform:** the Netalp version and your OS (Windows / macOS / Linux, with version).
 - **What happens:** a description of the issue and its impact, for example privilege escalation,
   command injection, or settings changed without user action.
 - **How to reproduce:** steps or a proof of concept. Minimal is best.
@@ -42,11 +42,11 @@ Please give us a reasonable time to release a fix before any public disclosure.
 
 In scope:
 
-- **The apps:** the `asbrun-gui` desktop app and the `asbrun` command-line tool.
+- **The apps:** the `netalp-gui` desktop app and the `netalp` command-line tool.
 - **Elevation and links:**
-  - how Asbrun elevates itself (UAC, the macOS administrator prompt, `pkexec`);
-  - how Asbrun runs system tools;
-  - how Asbrun opens links as the desktop user.
+  - how Netalp elevates itself (UAC, the macOS administrator prompt, `pkexec`);
+  - how Netalp runs system tools;
+  - how Netalp opens links as the desktop user.
 - **Settings it writes:** handling of network settings and the settings backup it writes
   (`network-backup.json`).
 - **Release packages:** the packages published on GitHub Releases, and their checksums
@@ -61,31 +61,31 @@ Out of scope:
 
 ## Verifying downloads
 
-Every release has a `asbrun-<version>-SHA256SUMS.txt` file (`netfix-…` before 0.8.0). Check a download against it.
+Every release has a `netalp-<version>-SHA256SUMS.txt` file (`asbrun-…` for 0.8.0–0.11.0, `netfix-…` before 0.8.0). Check a download against it.
 
 **Linux / macOS:**
 
 ```sh
-sha256sum -c asbrun-<version>-SHA256SUMS.txt --ignore-missing
+sha256sum -c netalp-<version>-SHA256SUMS.txt --ignore-missing
 ```
 
 **Windows (PowerShell):**
 
 ```powershell
-Get-FileHash .\asbrun-<version>-windows-x86_64.zip -Algorithm SHA256
+Get-FileHash .\netalp-<version>-windows-x86_64.zip -Algorithm SHA256
 ```
 
-Compare the hash with the matching line in the SHA256SUMS file. Only download Asbrun from
-<https://github.com/berksemerci/netfix/releases>.
+Compare the hash with the matching line in the SHA256SUMS file. Only download Netalp from
+<https://github.com/berksemerci/netalp/releases>.
 
 ## Security design notes
 
-- **No server contact:** Asbrun makes no network requests of its own: no telemetry and no update
+- **No server contact:** Netalp makes no network requests of its own: no telemetry and no update
   checks. See [PRIVACY.md](PRIVACY.md).
 - **Clean dependencies:** the build fails on dependencies with unknown or copyleft licenses
   ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)), and `Cargo.lock` is enforced with `--locked`
   in CI.
-- **Links open safely:** Asbrun only opens `https://` URLs, and it opens them as the normal
+- **Links open safely:** Netalp only opens `https://` URLs, and it opens them as the normal
   desktop user, never in an elevated browser.
-- **Original settings are kept:** before its first DNS or proxy change, Asbrun backs up your
+- **Original settings are kept:** before its first DNS or proxy change, Netalp backs up your
   original settings so they can be restored.

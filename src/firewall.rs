@@ -1,4 +1,4 @@
-//! Firewall overview (Configure › Firewall, `asbrun firewall`).
+//! Firewall overview (Configure › Firewall, `netalp firewall`).
 //!
 //! Whether the firewall is on for the network in use and which enabled
 //! inbound rules apply to it. Nothing is sent anywhere.
@@ -11,9 +11,9 @@
 //! - macOS: an app is switched between allowed and blocked.
 //! - Linux: app rules stay read-only; the user is pointed to their firewall tool.
 //!
-//! Port rules (Windows, Linux with ufw): Asbrun can add inbound rules for
+//! Port rules (Windows, Linux with ufw): Netalp can add inbound rules for
 //! ports, and edit or delete the ones it added. Windows keeps them in the
-//! "Asbrun" rule group; ufw marks them with an `asbrun:<id> <name>`
+//! "Netalp" rule group; ufw marks them with a `netalp:<id> <name>`
 //! comment. Other rules are never edited.
 //! - Windows: the Windows Firewall COM API (HNetCfg.FwPolicy2).
 //! - macOS: the application firewall (socketfilterfw).
@@ -103,8 +103,8 @@ pub fn verdict(s: &Status) -> (String, String) {
         return (
             crate::ts("No firewall tool found", "Güvenlik duvarı aracı bulunamadı").into(),
             crate::ts(
-                "Asbrun reads ufw and firewalld; neither is installed. The system may still filter traffic with nftables or iptables rules, which Asbrun doesn't read.",
-                "Asbrun ufw ve firewalld'u okur; ikisi de kurulu değil. Sistem trafiği yine de nftables veya iptables kurallarıyla süzüyor olabilir; Asbrun bunları okumaz.",
+                "Netalp reads ufw and firewalld; neither is installed. The system may still filter traffic with nftables or iptables rules, which Netalp doesn't read.",
+                "Netalp ufw ve firewalld'u okur; ikisi de kurulu değil. Sistem trafiği yine de nftables veya iptables kurallarıyla süzüyor olabilir; Netalp bunları okumaz.",
             )
             .into(),
         );
@@ -195,10 +195,10 @@ pub fn clean_name(name: &str) -> String {
     trimmed.trim().to_string()
 }
 
-/// Display-name prefix of the rules Asbrun adds for ports.
-pub const PORT_PREFIX: &str = "Asbrun: ";
+/// Display-name prefix of the rules Netalp adds for ports.
+pub const PORT_PREFIX: &str = "Netalp: ";
 
-/// Groups rules by app (or feature), allowed or blocked ones. Asbrun's own
+/// Groups rules by app (or feature), allowed or blocked ones. Netalp's own
 /// port rules are left out; they're listed by [`port_rules`].
 pub fn groups(rules: &[Rule], allow: bool) -> Vec<Group> {
     let mut m: BTreeMap<String, Group> = BTreeMap::new();
@@ -262,7 +262,7 @@ pub fn read() -> anyhow::Result<Status> {
 /// Apps can be turned off and on here (Windows, macOS).
 pub const CAN_CHANGE: bool = cfg!(any(target_os = "windows", target_os = "macos"));
 
-/// An app whose incoming connections Asbrun turned off (Windows).
+/// An app whose incoming connections Netalp turned off (Windows).
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Off {
     /// Program file name, e.g. "node.exe".
@@ -275,7 +275,7 @@ pub struct Off {
 
 const OFF_FILE: &str = "firewall-off.json";
 
-/// Apps Asbrun turned off and that can be turned back on (Windows).
+/// Apps Netalp turned off and that can be turned back on (Windows).
 pub fn turned_off() -> Vec<Off> {
     crate::settings::read(OFF_FILE).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
@@ -316,22 +316,22 @@ pub fn turn_off(target: &str) -> anyhow::Result<String> {
         }
         save_off(&list);
         return Ok(t!(
-            "Turned off {} incoming-connection rule(s) of {name}. They weren't deleted; turn them back on with: asbrun firewall on {name}",
-            "{name} için {} gelen bağlantı kuralı kapatıldı. Kurallar silinmedi; yeniden açmak için: asbrun firewall on {name}",
+            "Turned off {} incoming-connection rule(s) of {name}. They weren't deleted; turn them back on with: netalp firewall on {name}",
+            "{name} için {} gelen bağlantı kuralı kapatıldı. Kurallar silinmedi; yeniden açmak için: netalp firewall on {name}",
             ids.len()
         ));
     }
     Ok(t!("Incoming connections to {name} are now blocked.", "{name} uygulamasına gelen bağlantılar artık engelleniyor."))
 }
 
-/// Undoes [`turn_off`]. On Windows only apps Asbrun turned off can be
+/// Undoes [`turn_off`]. On Windows only apps Netalp turned off can be
 /// turned back on.
 pub fn turn_on(target: &str) -> anyhow::Result<String> {
     let name = target_name(target);
     if cfg!(target_os = "windows") {
         let mut list = turned_off();
         let Some(i) = list.iter().position(|o| o.app.eq_ignore_ascii_case(target)) else {
-            anyhow::bail!("{}", t!("Asbrun didn't turn off {name}, so it can't turn it back on.", "{name} Asbrun tarafından kapatılmadı, bu yüzden yeniden açılamaz."));
+            anyhow::bail!("{}", t!("Netalp didn't turn off {name}, so it can't turn it back on.", "{name} Netalp tarafından kapatılmadı, bu yüzden yeniden açılamaz."));
         };
         crate::platform::firewall_app_on(target, &list[i].ids)?;
         list.remove(i);
@@ -382,7 +382,7 @@ pub struct PortSpec {
     pub local_only: bool,
 }
 
-/// A port rule Asbrun added.
+/// A port rule Netalp added.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PortRule {
     pub id: String,
@@ -452,7 +452,7 @@ pub fn new_rule_id() -> String {
     format!("{:08x}", (n as u64 ^ (n >> 64) as u64) as u32)
 }
 
-/// The port rules Asbrun added.
+/// The port rules Netalp added.
 pub fn port_rules() -> anyhow::Result<Vec<PortRule>> {
     crate::platform::firewall_port_rules()
 }
@@ -463,7 +463,7 @@ pub fn add_port_rule(spec: &PortSpec) -> anyhow::Result<String> {
     Ok(port_log(crate::ts("Added", "Eklendi"), spec))
 }
 
-/// Replaces a rule Asbrun added with `spec` (same id).
+/// Replaces a rule Netalp added with `spec` (same id).
 pub fn update_port_rule(id: &str, spec: &PortSpec) -> anyhow::Result<String> {
     ensure_ours(id)?;
     crate::platform::firewall_port_remove(id)?;
@@ -471,7 +471,7 @@ pub fn update_port_rule(id: &str, spec: &PortSpec) -> anyhow::Result<String> {
     Ok(port_log(crate::ts("Changed", "Değiştirildi"), spec))
 }
 
-/// Deletes a rule Asbrun added.
+/// Deletes a rule Netalp added.
 pub fn remove_port_rule(id: &str) -> anyhow::Result<String> {
     let r = ensure_ours(id)?;
     crate::platform::firewall_port_remove(id)?;
@@ -479,7 +479,7 @@ pub fn remove_port_rule(id: &str) -> anyhow::Result<String> {
 }
 
 fn ensure_ours(id: &str) -> anyhow::Result<PortRule> {
-    port_rules()?.into_iter().find(|r| r.id == id).ok_or_else(|| anyhow::anyhow!("{}", crate::ts("That port rule wasn't added by Asbrun, or it's gone.", "Bu port kuralı Asbrun tarafından eklenmedi ya da artık yok.")))
+    port_rules()?.into_iter().find(|r| r.id == id).ok_or_else(|| anyhow::anyhow!("{}", crate::ts("That port rule wasn't added by Netalp, or it's gone.", "Bu port kuralı Netalp tarafından eklenmedi ya da artık yok.")))
 }
 
 fn port_log(what: &str, s: &PortSpec) -> String {
@@ -497,7 +497,7 @@ pub fn demo_ports() -> Vec<PortRule> {
     ]
 }
 
-/// JSON of the rules in the Windows "Asbrun" group, one object per rule:
+/// JSON of the rules in the Windows "Netalp" group, one object per rule:
 /// `{id, name, act, proto, ports, from}`. TCP and UDP halves of one rule
 /// (ids ending in `-tcp` / `-udp`) are merged.
 pub fn parse_windows_ports(json: &str) -> Vec<PortRule> {
@@ -545,9 +545,9 @@ pub fn parse_windows_ports(json: &str) -> Vec<PortRule> {
     out
 }
 
-/// "# asbrun:1a2b3c4d Minecraft" → ("1a2b3c4d", "Minecraft").
+/// "# netalp:1a2b3c4d Minecraft" → ("1a2b3c4d", "Minecraft").
 pub fn parse_ufw_comment(c: &str) -> Option<(String, String)> {
-    let rest = c.trim().trim_start_matches('#').trim().strip_prefix("asbrun:")?;
+    let rest = c.trim().trim_start_matches('#').trim().strip_prefix("netalp:")?;
     let (id, name) = rest.split_once(' ').unwrap_or((rest, ""));
     (!id.is_empty()).then(|| (id.to_string(), name.trim().to_string()))
 }
@@ -555,7 +555,7 @@ pub fn parse_ufw_comment(c: &str) -> Option<(String, String)> {
 /// The private IPv4 ranges a "local network only" ufw rule allows from.
 pub const UFW_LOCAL: [&str; 3] = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"];
 
-/// `ufw status numbered` → Asbrun's rules, and the rule numbers of each id
+/// `ufw status numbered` → Netalp's rules, and the rule numbers of each id
 /// (highest first, ready for deleting).
 pub fn parse_ufw_numbered(out: &str) -> (Vec<PortRule>, Vec<(String, Vec<u32>)>) {
     let mut rules: Vec<PortRule> = Vec::new();
@@ -615,9 +615,9 @@ pub fn find_target(s: &Status, query: &str, allowed: bool) -> anyhow::Result<Str
     anyhow::bail!(
         "{}",
         if allowed {
-            t!("No app named '{query}' is allowed in on this network (see: asbrun firewall).", "Bu ağda içeri izin verilen '{query}' adlı bir uygulama yok (bkz. asbrun firewall).")
+            t!("No app named '{query}' is allowed in on this network (see: netalp firewall).", "Bu ağda içeri izin verilen '{query}' adlı bir uygulama yok (bkz. netalp firewall).")
         } else {
-            t!("No blocked app named '{query}' (see: asbrun firewall).", "'{query}' adlı engelli bir uygulama yok (bkz. asbrun firewall).")
+            t!("No blocked app named '{query}' (see: netalp firewall).", "'{query}' adlı engelli bir uygulama yok (bkz. netalp firewall).")
         }
     )
 }
@@ -904,29 +904,29 @@ mod tests {
 
     #[test]
     fn windows_port_rules() {
-        let j = r#"[{"id":"Asbrun-1a2b-tcp","name":"Asbrun: Game","act":"Allow","proto":"TCP","ports":"25565","from":"LocalSubnet"},
-                   {"id":"Asbrun-1a2b-udp","name":"Asbrun: Game","act":"Allow","proto":"UDP","ports":"25565","from":"LocalSubnet"},
-                   {"id":"Asbrun-9f-udp","name":"Asbrun: Port 5353","act":"Block","proto":"UDP","ports":"5353","from":"Any"}]"#;
+        let j = r#"[{"id":"Netalp-1a2b-tcp","name":"Netalp: Game","act":"Allow","proto":"TCP","ports":"25565","from":"LocalSubnet"},
+                   {"id":"Netalp-1a2b-udp","name":"Netalp: Game","act":"Allow","proto":"UDP","ports":"25565","from":"LocalSubnet"},
+                   {"id":"Netalp-9f-udp","name":"Netalp: Port 5353","act":"Block","proto":"UDP","ports":"5353","from":"Any"}]"#;
         let r = parse_windows_ports(j);
         assert_eq!(r.len(), 2);
-        assert_eq!(r[0].id, "Asbrun-1a2b");
+        assert_eq!(r[0].id, "Netalp-1a2b");
         assert_eq!(r[0].spec, PortSpec { name: "Game".into(), ports: "25565".into(), proto: Proto::Both, allow: true, local_only: true });
         assert!(!r[1].spec.allow && !r[1].spec.local_only && r[1].spec.proto == Proto::Udp);
-        assert_eq!(parse_windows_ports(r#"{"id":"Asbrun-x-tcp","name":"Asbrun: A","act":"Allow","proto":"TCP","ports":"80, 443","from":"Any"}"#)[0].spec.ports, "80,443");
+        assert_eq!(parse_windows_ports(r#"{"id":"Netalp-x-tcp","name":"Netalp: A","act":"Allow","proto":"TCP","ports":"80, 443","from":"Any"}"#)[0].spec.ports, "80,443");
         assert!(parse_windows_ports("").is_empty());
     }
 
     #[test]
     fn ufw_port_rules() {
-        let out = "Status: active\n\n     To                         Action      From\n     --                         ------      ----\n[ 1] 22/tcp                     ALLOW IN    Anywhere\n[ 2] 25565/tcp                  ALLOW IN    10.0.0.0/8                 # asbrun:1a2b Minecraft server\n[ 3] 25565/tcp                  ALLOW IN    192.168.0.0/16             # asbrun:1a2b Minecraft server\n[ 4] 25565/udp                  ALLOW IN    10.0.0.0/8                 # asbrun:1a2b Minecraft server\n[ 5] 8000:8010/tcp              DENY IN     Anywhere                   # asbrun:9f Dev\n[ 6] 8000:8010/tcp (v6)         DENY IN     Anywhere (v6)              # asbrun:9f Dev\n";
+        let out = "Status: active\n\n     To                         Action      From\n     --                         ------      ----\n[ 1] 22/tcp                     ALLOW IN    Anywhere\n[ 2] 25565/tcp                  ALLOW IN    10.0.0.0/8                 # netalp:1a2b Minecraft server\n[ 3] 25565/tcp                  ALLOW IN    192.168.0.0/16             # netalp:1a2b Minecraft server\n[ 4] 25565/udp                  ALLOW IN    10.0.0.0/8                 # netalp:1a2b Minecraft server\n[ 5] 8000:8010/tcp              DENY IN     Anywhere                   # netalp:9f Dev\n[ 6] 8000:8010/tcp (v6)         DENY IN     Anywhere (v6)              # netalp:9f Dev\n";
         let (rules, nums) = parse_ufw_numbered(out);
         assert_eq!(rules.len(), 2);
         assert_eq!(rules[0].spec, PortSpec { name: "Minecraft server".into(), ports: "25565".into(), proto: Proto::Both, allow: true, local_only: true });
         assert_eq!(rules[1].spec, PortSpec { name: "Dev".into(), ports: "8000-8010".into(), proto: Proto::Tcp, allow: false, local_only: false });
         assert_eq!(nums, vec![("1a2b".to_string(), vec![4, 3, 2]), ("9f".to_string(), vec![6, 5])]);
-        // Asbrun's rules don't show up again among the app and feature groups.
-        let s = parse_ufw("Status: active\n\nTo                         Action      From\n--                         ------      ----\n25565/tcp                  ALLOW IN    10.0.0.0/8                 # asbrun:1a2b Minecraft\n22/tcp                     ALLOW IN    Anywhere\n");
-        assert_eq!(s.rules[0].name, "Asbrun: Minecraft");
+        // Netalp's rules don't show up again among the app and feature groups.
+        let s = parse_ufw("Status: active\n\nTo                         Action      From\n--                         ------      ----\n25565/tcp                  ALLOW IN    10.0.0.0/8                 # netalp:1a2b Minecraft\n22/tcp                     ALLOW IN    Anywhere\n");
+        assert_eq!(s.rules[0].name, "Netalp: Minecraft");
         assert_eq!(groups(&s.rules, true).len(), 1);
     }
 

@@ -1,5 +1,5 @@
 //! Network adapters: a read-only snapshot of every adapter's addresses and
-//! settings (Configure › Adapters, `asbrun adapters`).
+//! settings (Configure › Adapters, `netalp adapters`).
 //!
 //! The platform layer fills [`Adapter`] records (`platform::adapters`); the
 //! text parsers for Linux and macOS tool output live here so they can be

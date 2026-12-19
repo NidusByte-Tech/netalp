@@ -1,27 +1,27 @@
 <div align="center">
 
-<img src="assets/logo.svg" alt="Asbrun logo" width="128" height="128">
+<img src="assets/banner.png" alt="Netalp — Strength in Every Connection." width="640">
 
-# Asbrun
+# Netalp
 
-**Your network, understood and fixed.**
+**Strength in Every Connection.**
 
 A fast, native network management utility for Windows, macOS and Linux:
 find out what's wrong with your connection and fix it, switch DNS providers,
 manage the system proxy and find the clearest Wi-Fi channel for your router.
 
-*Asbrun was called NetFix before version 0.8.0.*
+*Netalp is a NidusByte product. It was called Asbrun from 0.8.0 to 0.11.0, and NetFix before that.*
 
-[![Latest release](https://img.shields.io/github/v/release/berksemerci/netfix?label=release&color=5B8CFF)](https://github.com/berksemerci/netfix/releases/latest)
-[![Build](https://img.shields.io/github/actions/workflow/status/berksemerci/netfix/build.yml?branch=main&label=build)](https://github.com/berksemerci/netfix/actions/workflows/build.yml)
-[![Downloads](https://img.shields.io/github/downloads/berksemerci/netfix/total?color=3DD68C)](https://github.com/berksemerci/netfix/releases)
+[![Latest release](https://img.shields.io/github/v/release/berksemerci/netalp?label=release&color=5B8CFF)](https://github.com/berksemerci/netalp/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/berksemerci/netalp/build.yml?branch=main&label=build)](https://github.com/berksemerci/netalp/actions/workflows/build.yml)
+[![Downloads](https://img.shields.io/github/downloads/berksemerci/netalp/total?color=3DD68C)](https://github.com/berksemerci/netalp/releases)
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-informational)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 ![Rust](https://img.shields.io/badge/made%20with-Rust-orange?logo=rust)
 ![Languages](https://img.shields.io/badge/languages-English%20%7C%20T%C3%BCrk%C3%A7e-lightgrey)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/berksemerci)
 
-[**Download**](https://github.com/berksemerci/netfix/releases/latest) ·
+[**Download**](https://github.com/berksemerci/netalp/releases/latest) ·
 [Features](#features) ·
 [Screenshots](#screenshots) ·
 [Command line](#command-line) ·
@@ -39,7 +39,7 @@ manage the system proxy and find the clearest Wi-Fi channel for your router.
 | ⚡ **Quick fix** | Flushes the DNS cache and renews your IP address with one click. This solves most "connected but no internet" problems. |
 | 📄 **Network report** | Interfaces, IP addresses, gateway, DNS servers and proxy settings as text, ready to copy into a support ticket. |
 | 🌐 **DNS switcher** | Switch between Automatic (DHCP), **Google DNS** (8.8.8.8), **Cloudflare DNS** (1.1.1.1) and **OpenDNS** (208.67.222.222). The DNS cache is flushed after every change. |
-| 🛟 **Backup & restore** | Before its first change, Asbrun saves your original DNS and proxy settings. One click under **Configure › Profiles** restores them, even custom company DNS. |
+| 🛟 **Backup & restore** | Before its first change, Netalp saves your original DNS and proxy settings. One click under **Configure › Profiles** restores them, even custom company DNS. |
 | 🔌 **System proxy** | Set or remove a system-wide HTTP/HTTPS proxy with a bypass list. Input is validated before anything changes. |
 | 📶 **Wi-Fi channel advisor** | Scans nearby networks, scores every channel by interference and tells you which channel to set on your router. |
 | 🏁 **DNS benchmark** | Times your current DNS server against Google, Cloudflare and OpenDNS from where you are, and offers to switch only when the gain is clear. |
@@ -57,10 +57,10 @@ manage the system proxy and find the clearest Wi-Fi channel for your router.
 | 🧩 **Adapters** | Every network adapter with its status, speed, MAC address, MTU, IPv4/IPv6 addresses, gateway, DHCP lease and DNS servers. |
 | 📡 **Overview** | DNS, proxy and adapters at a glance, with the quick actions one click away. |
 | 📋 **Activity log** | The full output of every system command, ready to copy. |
-| 🌍 **English & Türkçe** | English by default. Switch the language under **Settings** and Asbrun remembers your choice. |
+| 🌍 **English & Türkçe** | English by default. Switch the language under **Settings** and Netalp remembers your choice. |
 | 🖥️ **Native** | A single executable with no runtime to install, drawn on the GPU. Light, dark or system theme, chosen under **Settings**, with your system's fonts. |
-| ⌨️ **CLI included** | The `asbrun` command does the same operations for scripts and remote sessions. |
-| 🔒 **Private by design** | Everything runs on your computer. There's no account, telemetry or update ping, and Asbrun never contacts a server on its own. |
+| ⌨️ **CLI included** | The `netalp` command does the same operations for scripts and remote sessions. |
+| 🔒 **Private by design** | Everything runs on your computer. There's no account, telemetry or update ping, and Netalp never contacts a server on its own. |
 
 ## Screenshots
 
@@ -109,39 +109,39 @@ manage the system proxy and find the clearest Wi-Fi channel for your router.
 
 ## Download
 
-Get the latest version from the [**Releases**](https://github.com/berksemerci/netfix/releases/latest) page.
+Get the latest version from the [**Releases**](https://github.com/berksemerci/netalp/releases/latest) page.
 
 | Platform | Package | Run |
 |---|---|---|
-| **Windows** 10/11 (x64) | `asbrun-<version>-windows-x86_64.zip` | Extract the zip and double-click `asbrun-gui.exe`. |
-| **macOS** 11+ (Apple Silicon & Intel) | `asbrun-<version>-macos-universal.zip` | Extract the zip and open `Asbrun.app`. |
-| **Linux** x64 (glibc 2.35+, X11; on Wayland via XWayland) | `asbrun-<version>-linux-x86_64.tar.gz` | Run `tar xzf asbrun-*.tar.gz`, then `./asbrun-gui`. To add it to the app menu, put `asbrun-gui` on your `PATH` and copy `asbrun.desktop` to `~/.local/share/applications/` and `asbrun.png` to `~/.local/share/icons/hicolor/256x256/apps/`. |
+| **Windows** 10/11 (x64) | `netalp-<version>-windows-x86_64.zip` | Extract the zip and double-click `netalp-gui.exe`. |
+| **macOS** 11+ (Apple Silicon & Intel) | `netalp-<version>-macos-universal.zip` | Extract the zip and open `Netalp.app`. |
+| **Linux** x64 (glibc 2.35+, X11; on Wayland via XWayland) | `netalp-<version>-linux-x86_64.tar.gz` | Run `tar xzf netalp-*.tar.gz`, then `./netalp-gui`. To add it to the app menu, put `netalp-gui` on your `PATH` and copy `netalp.desktop` to `~/.local/share/applications/` and `netalp.png` to `~/.local/share/icons/hicolor/256x256/apps/`. |
 
-Each release also has a `asbrun-<version>-SHA256SUMS.txt` file. Use it to check that your download is intact: `sha256sum -c asbrun-<version>-SHA256SUMS.txt --ignore-missing`, or `Get-FileHash <file>` in PowerShell.
+Each release also has a `netalp-<version>-SHA256SUMS.txt` file. Use it to check that your download is intact: `sha256sum -c netalp-<version>-SHA256SUMS.txt --ignore-missing`, or `Get-FileHash <file>` in PowerShell.
 
 > [!NOTE]
 > The builds are not code-signed yet, so you may see a warning the first time you open them.
 >
 > - **Windows:** in SmartScreen, choose *More info* → *Run anyway*.
-> - **macOS:** right-click `Asbrun.app` → *Open*, or run `xattr -dr com.apple.quarantine Asbrun.app`.
+> - **macOS:** right-click `Netalp.app` → *Open*, or run `xattr -dr com.apple.quarantine Netalp.app`.
 
 ## Administrator rights
 
-Asbrun changes system network settings, so it **always runs with administrator/root rights**.
+Netalp changes system network settings, so it **always runs with administrator/root rights**.
 
 - **Desktop app:** relaunches itself elevated when needed.
   - **Windows:** a UAC prompt.
   - **macOS:** your administrator password.
   - **Linux:** `pkexec`.
 
-  If you decline, Asbrun explains why it needs the rights and offers to try again.
-- **Command line:** exits with code `2` when not elevated. Use an administrator terminal on Windows, or `sudo asbrun …` on macOS and Linux.
+  If you decline, Netalp explains why it needs the rights and offers to try again.
+- **Command line:** exits with code `2` when not elevated. Use an administrator terminal on Windows, or `sudo netalp …` on macOS and Linux.
 
 Links, such as the *Buy me a coffee* button, always open in your normal user's browser, never with administrator rights.
 
 ## Wi-Fi channel advisor
 
-Asbrun scans the access points around you and estimates the interference on every channel:
+Netalp scans the access points around you and estimates the interference on every channel:
 
 - **Stronger networks count more.** Their weight grows about 10× for every 10 dB.
 - **2.4 GHz overlap is modelled.** A network on channel 7 also disturbs channels 3–11. Only the non-overlapping channels **1, 6 and 11** are recommended.
@@ -151,7 +151,7 @@ Asbrun scans the access points around you and estimates the interference on ever
 You get your current channel's load (Clear / Light / Busy / Congested) and a recommended channel. You'll be told to switch only when another channel is clearly better.
 
 > [!TIP]
-> Asbrun can't change your router's settings. Open your router's admin page (often `http://192.168.1.1`, or the address printed on its label) and set the channel under **Wireless › Channel**.
+> Netalp can't change your router's settings. Open your router's admin page (often `http://192.168.1.1`, or the address printed on its label) and set the channel under **Wireless › Channel**.
 
 **Scanning requirements**
 
@@ -164,7 +164,7 @@ You get your current channel's load (Clear / Light / Busy / Congested) and a rec
 ## Command line
 
 ```console
-$ sudo asbrun wifi
+$ sudo netalp wifi
 → Scanning Wi-Fi networks...
 === Wi-Fi networks (11, interface: wlan0) ===
   SSID                               Signal    Ch     Band  Security
@@ -180,12 +180,12 @@ Everything the app does is also a command:
 
 | | |
 |---|---|
-| Repair | `asbrun flush` · `renew` · `all` · `check [--fix]` |
-| DNS and proxy | `asbrun dns cloudflare` · `dns-reset` · `proxy-set <host> <port>` · `proxy-clear` · `restore` |
-| Tests | `asbrun speed` · `ping <host>` · `trace <host>` · `dns-bench` · `privacy` |
-| Monitor | `asbrun live` · `connections` · `usage` · `history` |
-| Networks | `asbrun status` · `wifi` · `adapters` · `ethernet` · `devices` |
-| Configure | `asbrun hosts add <ip> <name>` · `firewall off <app>` · `firewall port add <port>` |
+| Repair | `netalp flush` · `renew` · `all` · `check [--fix]` |
+| DNS and proxy | `netalp dns cloudflare` · `dns-reset` · `proxy-set <host> <port>` · `proxy-clear` · `restore` |
+| Tests | `netalp speed` · `ping <host>` · `trace <host>` · `dns-bench` · `privacy` |
+| Monitor | `netalp live` · `connections` · `usage` · `history` |
+| Networks | `netalp status` · `wifi` · `adapters` · `ethernet` · `devices` |
+| Configure | `netalp hosts add <ip> <name>` · `firewall off <app>` · `firewall port add <port>` |
 
 Most commands that only read work without administrator rights; changing settings needs them (`sudo` on macOS and Linux). Commands that change the hosts file, the firewall or History ask first; `--yes` skips the question in scripts.
 
@@ -193,31 +193,31 @@ Most commands that only read work without administrator rights; changing setting
 
 ## Privacy & open source
 
-- **No data leaves your computer.** Asbrun has no telemetry, analytics or update check, and makes no network requests in the background. Only the Smart repair checks, when you run them, connect to `1.1.1.1`, `8.8.8.8` and `example.com` to test your connection, ping/traceroute send packets only to the host you choose, the DNS benchmark looks up 10 popular sites at the DNS servers it compares, and the speed test downloads and uploads test data to and from `speed.cloudflare.com` (results aren't sent). Wi-Fi scan results stay in memory. Usage and History are saved only if you turn them on, on your computer only. See the [Privacy Policy](PRIVACY.md).
+- **No data leaves your computer.** Netalp has no telemetry, analytics or update check, and makes no network requests in the background. Only the Smart repair checks, when you run them, connect to `1.1.1.1`, `8.8.8.8` and `example.com` to test your connection, ping/traceroute send packets only to the host you choose, the DNS benchmark looks up 10 popular sites at the DNS servers it compares, and the speed test downloads and uploads test data to and from `speed.cloudflare.com` (results aren't sent). Wi-Fi scan results stay in memory. Usage and History are saved only if you turn them on, on your computer only. See the [Privacy Policy](PRIVACY.md).
 - **Free and open source** under the [MIT License](LICENSE).
 - **Third-party licenses:** every package ships the licenses of all bundled third-party software ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). You can read them in three places:
   - in the app under **About › Open source licenses**;
   - in the `THIRD_PARTY_NOTICES.txt` file inside each package and on the release page;
-  - with `asbrun licenses`.
+  - with `netalp licenses`.
 - **CI license check:** on every push, pull request and release, CI regenerates the inventory, runs `cargo deny` and checks the linkage and package contents. It fails on an unknown, invalid or copyleft license, on an unreviewed exception or native build step, and when a package is missing its notices. Each release also comes with an SPDX SBOM. These checks are a safeguard, not a legal guarantee; open questions are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md#items-under-manual-review).
 
 ## Language
 
-English is the default. Asbrun picks the language in this order:
+English is the default. Netalp picks the language in this order:
 
 1. The `--lang en|tr` option.
-2. The `ASBRUN_LANG=en|tr` environment variable.
+2. The `NETALP_LANG=en|tr` environment variable.
 3. The choice saved under **Settings › Language** in the app:
-   - **Windows:** `%APPDATA%\asbrun`
-   - **macOS:** `~/Library/Application Support/asbrun`
-   - **Linux:** `~/.config/asbrun`
+   - **Windows:** `%APPDATA%\netalp`
+   - **macOS:** `~/Library/Application Support/netalp`
+   - **Linux:** `~/.config/netalp`
 
-   A `netfix` folder from an older version is moved there on first start.
+   An `asbrun` or `netfix` folder from an older version is moved there on first start.
 4. English.
 
 ## How it works
 
-Asbrun uses each platform's own tools and APIs. It has no background service and collects no telemetry.
+Netalp uses each platform's own tools and APIs. It has no background service and collects no telemetry.
 
 | Action | Windows | macOS | Linux |
 |---|---|---|---|
@@ -232,12 +232,12 @@ Asbrun uses each platform's own tools and APIs. It has no background service and
 You need [Rust](https://rustup.rs) (rustup installs the version pinned in `rust-toolchain.toml`) and Python 3. Build each platform on that platform:
 
 ```sh
-git clone https://github.com/berksemerci/netfix.git
-cd netfix
+git clone https://github.com/berksemerci/netalp.git
+cd netalp
 cargo build --release
 ```
 
-The output is `target/release/asbrun-gui` (desktop app) and `target/release/asbrun` (CLI).
+The output is `target/release/netalp-gui` (desktop app) and `target/release/netalp` (CLI).
 
 <details>
 <summary><b>Platform notes</b></summary>
@@ -245,7 +245,7 @@ The output is `target/release/asbrun-gui` (desktop app) and `target/release/asbr
 - **All platforms:** Python 3 must be on `PATH` (or set `PYTHON3`): the Stylo CSS engine runs a Python script while it builds.
 - **Linux:** you may need the X11 development packages, e.g. on Debian/Ubuntu:
   `sudo apt install libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libx11-dev libgl1-mesa-dev`.
-  Asbrun uses X11 only (Wayland sessions run it through XWayland); see [vendor/README.md](vendor/README.md).
+  Netalp uses X11 only (Wayland sessions run it through XWayland); see [vendor/README.md](vendor/README.md).
 - **Windows (MSVC):** `cargo build --release` is enough.
 - **Windows (GNU toolchain):** install MinGW with
   `winget install --id BrechtSanders.WinLibs.POSIX.MSVCRT --exact`, then run `.\build.ps1`.
@@ -265,29 +265,31 @@ The output is `target/release/asbrun-gui` (desktop app) and `target/release/asbr
   ```
 
 - **Debug-only environment variables** (release builds ignore them):
-  - `ASBRUN_DEV_PREVIEW=1`: open the UI without elevating. Operations will fail.
-  - `ASBRUN_DEV_PAGE=overview|smart|report|wifi|dns|proxy|profiles|activity|settings|about|…`: open that page first.
-  - `ASBRUN_DEV_THEME=system|light|dark`: override the saved theme.
-  - `ASBRUN_DEV_WIFI_DEMO=1`: use sample Wi-Fi data instead of a real scan.
-  - `ASBRUN_DEV_SCREENSHOT=1`: show sample data everywhere, used for the screenshots above.
+  - `NETALP_DEV_PREVIEW=1`: open the UI without elevating. Operations will fail.
+  - `NETALP_DEV_PAGE=overview|smart|report|wifi|dns|proxy|profiles|activity|settings|about|…`: open that page first.
+  - `NETALP_DEV_THEME=system|light|dark`: override the saved theme.
+  - `NETALP_DEV_WIFI_DEMO=1`: use sample Wi-Fi data instead of a real scan.
+  - `NETALP_DEV_SCREENSHOT=1`: show sample data everywhere, used for the screenshots above.
 - **Third-party inventory:** `python scripts/third_party.py` regenerates `third_party/notices.json` from `cargo metadata`. It is embedded in the app and shown under About. Use `--check` to verify it is up to date and passes the license policy (CI runs this). Use `--text <windows|macos|linux> <file>` to write the plain-text notices for one platform, and `--sbom <platform> <file>` to write an SPDX 2.3 SBOM. The Rust toolchain is pinned in `rust-toolchain.toml`, because the notices for the Rust standard library depend on its version.
-- **App icon:** `python scripts/make_icons.py` (needs Pillow and NumPy) renders `assets/logo.svg` into `assets/icon/`. `build.rs` embeds the `.ico` file and version info into the Windows executables without any extra dependency; CI builds the macOS `.icns` file.
+- **App icon and logo:** they come from the NidusByte brand kit. `python scripts/make_icons.py <kit folder>` (needs Pillow and NumPy) copies the icons into `assets/icon/` and traces the emblem and wordmark into `assets/logo.svg` and `src/bin/netalp-gui/brand.rs`, because the app draws its logo as SVG. `build.rs` embeds the `.ico` file and version info into the Windows executables without any extra dependency; CI copies the `.icns` file into the macOS app.
 - **CI:** [GitHub Actions](.github/workflows/build.yml) builds all three platforms on every push. A `v*` tag publishes a release.
 
 </details>
 
 ## Support
 
-If Asbrun saved you some time, consider buying me a coffee:
+If Netalp saved you some time, consider buying me a coffee:
 
 <a href="https://buymeacoffee.com/berksemerci"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black" alt="Buy Me a Coffee"></a>
 
 You'll also find a *Buy me a coffee* button on the app's **About** page.
 
-Bug reports and feature requests are welcome in [Issues](https://github.com/berksemerci/netfix/issues). Please report security problems privately, as described in [SECURITY.md](SECURITY.md).
+Bug reports and feature requests are welcome in [Issues](https://github.com/berksemerci/netalp/issues). Please report security problems privately, as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
-Asbrun is free and open-source software, released under the [MIT License](LICENSE). You can use, modify and share it, including commercially, as long as the copyright notice is kept.
+Netalp is free and open-source software, released under the [MIT License](LICENSE). You can use, modify and share it, including commercially, as long as the copyright notice is kept.
+
+The Netalp name and logo are trademarks of NidusByte. The MIT License applies to the code; it doesn't grant any right to use the Netalp name or logo.
 
 The packages also contain third-party Rust crates and parts of the Rust standard library, each under its own license, and they ship those licenses' full texts. All are permissive, except the Mozilla Public License 2.0 of the Stylo CSS engine and Blitz's default style sheet, which are used unmodified. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for details and trademarks.

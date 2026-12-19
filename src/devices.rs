@@ -1,7 +1,7 @@
-//! Local devices (Networks › Local devices, `asbrun devices`).
+//! Local devices (Networks › Local devices, `netalp devices`).
 //!
 //! The list comes from the operating system's neighbor (ARP) table: the
-//! devices this computer has talked to recently. Asbrun doesn't scan the
+//! devices this computer has talked to recently. Netalp doesn't scan the
 //! network. Names are asked from the router (reverse DNS), so those lookups
 //! stay on the local network. IPv4 only.
 

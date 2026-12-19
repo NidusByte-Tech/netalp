@@ -1,11 +1,11 @@
 //! The pages. Pages not built yet show what they will contain.
 
 use crate::app::{use_ui, Page, ProbeKind, ProbeRun, WifiState};
-use crate::icons::{Icon, Logo};
-use asbrun::diagnose::{self, State};
-use asbrun::settings::ThemeChoice;
-use asbrun::wifi::{Band, ChannelScore};
-use asbrun::{t, ts, Action, DnsProvider, Lang, ProxyConfig};
+use crate::icons::{Emblem, Icon};
+use netalp::diagnose::{self, State};
+use netalp::settings::ThemeChoice;
+use netalp::wifi::{Band, ChannelScore};
+use netalp::{t, ts, Action, DnsProvider, Lang, ProxyConfig};
 use crate::ui::*;
 
 fn chevron(open: bool) -> &'static str {
@@ -280,8 +280,8 @@ fn SmartRepair() -> Element {
                     div { class: "t", {ts("Check the connection", "Bağlantıyı kontrol edin")} }
                     div { style: "max-width:430px",
                         {t!(
-                            "Asbrun connects to 1.1.1.1 and 8.8.8.8 and looks up {}. Nothing else is sent.",
-                            "Asbrun 1.1.1.1 ve 8.8.8.8'e bağlanır ve {} adresini sorgular. Başka hiçbir şey gönderilmez.",
+                            "Netalp connects to 1.1.1.1 and 8.8.8.8 and looks up {}. Nothing else is sent.",
+                            "Netalp 1.1.1.1 ve 8.8.8.8'e bağlanır ve {} adresini sorgular. Başka hiçbir şey gönderilmez.",
                             diagnose::LOOKUP_HOST
                         )}
                     }
@@ -416,9 +416,9 @@ fn Wifi() -> Element {
 }
 
 #[component]
-fn WifiResults(scan: asbrun::wifi::WifiScan) -> Element {
+fn WifiResults(scan: netalp::wifi::WifiScan) -> Element {
     let _ui = use_ui();
-    let rec = asbrun::wifi::recommend(&scan);
+    let rec = netalp::wifi::recommend(&scan);
     let mut show_all = use_signal(|| false);
     let current = rec.current.clone();
     let best_same = current.as_ref().and_then(|c| match c.band {
@@ -512,8 +512,8 @@ fn WifiResults(scan: asbrun::wifi::WifiScan) -> Element {
         }
         p { class: "note",
             {ts(
-                "Asbrun can't change the channel itself. Open your router's admin page (often 192.168.1.1) → Wireless → Channel.",
-                "Asbrun kanalı kendisi değiştiremez. Modeminizin yönetim sayfasını açın (genellikle 192.168.1.1) → Kablosuz → Kanal.",
+                "Netalp can't change the channel itself. Open your router's admin page (often 192.168.1.1) → Wireless → Channel.",
+                "Netalp kanalı kendisi değiştiremez. Modeminizin yönetim sayfasını açın (genellikle 192.168.1.1) → Kablosuz → Kanal.",
             )}
         }
     }
@@ -543,8 +543,8 @@ const PING_COUNTS: [usize; 3] = [10, 20, 50];
 #[component]
 fn PingPage() -> Element {
     let ui = use_ui();
-    // Debug builds: ASBRUN_DEV_TAB=1 opens the Traceroute tab (screenshots).
-    let mut tab = use_signal(|| if crate::app::dev_flag("ASBRUN_DEV_TAB") { 1usize } else { 0 });
+    // Debug builds: NETALP_DEV_TAB=1 opens the Traceroute tab (screenshots).
+    let mut tab = use_signal(|| if crate::app::dev_flag("NETALP_DEV_TAB") { 1usize } else { 0 });
     let mut target = use_signal(|| "1.1.1.1".to_string());
     let mut count = use_signal(|| 20usize);
     let mut err = use_signal(|| None::<String>);
@@ -577,7 +577,7 @@ fn PingPage() -> Element {
     quick.push(("google.com".into(), "google.com".into()));
     let start = move |_| {
         let t = target.peek().trim().to_string();
-        if !asbrun::probe::valid_target(&t) {
+        if !netalp::probe::valid_target(&t) {
             err.set(Some(ts("Enter a host name or IP address, e.g. 1.1.1.1, 2606:4700:4700::1111 or example.com.", "Bir ad veya IP adresi girin, örn. 1.1.1.1, 2606:4700:4700::1111 ya da example.com.").into()));
             return;
         }
@@ -645,14 +645,14 @@ fn PingPage() -> Element {
 fn probe_copy(r: &ProbeRun, kind: ProbeKind) -> Option<String> {
     let ip = r.ip?;
     Some(match kind {
-        ProbeKind::Ping => asbrun::probe::ping_report(&r.target, ip, &r.replies),
-        ProbeKind::Trace => asbrun::probe::trace_report(&r.target, ip, &r.hops),
+        ProbeKind::Ping => netalp::probe::ping_report(&r.target, ip, &r.replies),
+        ProbeKind::Trace => netalp::probe::trace_report(&r.target, ip, &r.hops),
     })
 }
 
 #[component]
 fn PingResult(r: ProbeRun, running: bool) -> Element {
-    use asbrun::probe::{fmt_ms, Stats};
+    use netalp::probe::{fmt_ms, Stats};
     let ui = use_ui();
     let p = ui.pal();
     if let Some(e) = &r.error {
@@ -707,7 +707,7 @@ fn PingResult(r: ProbeRun, running: bool) -> Element {
 
 #[component]
 fn TraceResult(r: ProbeRun, running: bool) -> Element {
-    use asbrun::probe::{fmt_ms, hop_note};
+    use netalp::probe::{fmt_ms, hop_note};
     let ui = use_ui();
     let p = ui.pal();
     if let Some(e) = &r.error {
@@ -767,11 +767,11 @@ fn TraceResult(r: ProbeRun, running: bool) -> Element {
 
 #[component]
 fn SpeedPage() -> Element {
-    use asbrun::speedtest::{fmt_bytes, fmt_mbps, fmt_ms, ratings, Phase};
+    use netalp::speedtest::{fmt_bytes, fmt_mbps, fmt_ms, ratings, Phase};
     let ui = use_ui();
     let p = ui.pal();
-    // Debug builds: ASBRUN_DEV_TAB=1 opens the History tab (screenshots).
-    let mut tab = use_signal(|| if crate::app::dev_flag("ASBRUN_DEV_TAB") { 1usize } else { 0 });
+    // Debug builds: NETALP_DEV_TAB=1 opens the History tab (screenshots).
+    let mut tab = use_signal(|| if crate::app::dev_flag("NETALP_DEV_TAB") { 1usize } else { 0 });
     use_hook(move || {
         if crate::app::screenshot_mode() && ui.speed.peek().results.is_none() && *tab.peek() == 0 {
             ui.start_speed();
@@ -908,8 +908,8 @@ fn link_name(link: &str) -> &'static str {
 
 #[component]
 fn SpeedHistory() -> Element {
-    use asbrun::history::{self, slowest_hour, speed_average};
-    use asbrun::speedtest::{fmt_mbps, fmt_ms};
+    use netalp::history::{self, slowest_hour, speed_average};
+    use netalp::speedtest::{fmt_mbps, fmt_ms};
     let ui = use_ui();
     let p = ui.pal();
     let mut metric = use_signal(|| 0usize);
@@ -959,14 +959,14 @@ fn SpeedHistory() -> Element {
         8.0 + (mins / (30.0 * 1440.0)).clamp(0.0, 1.0) * (w - 16.0)
     };
     let max = speeds.iter().filter_map(val).fold(0.0f64, f64::max);
-    let top = if m == 2 { asbrun::live::nice_max(max.max(1.0) * 1e6) / 1e6 } else { asbrun::live::nice_max(max) };
+    let top = if m == 2 { netalp::live::nice_max(max.max(1.0) * 1e6) / 1e6 } else { netalp::live::nice_max(max) };
     let ypos = |v: f64| h - 1.0 - (v / top).min(1.0) * (h - 12.0);
     let series: Vec<(&str, Vec<(f64, f64)>)> = ["ethernet", "wifi", "other"]
         .iter()
         .map(|l| (*l, speeds.iter().filter(|s| s.link == *l).filter_map(|s| val(s).map(|v| (xpos(&s.t), ypos(v)))).collect::<Vec<_>>()))
         .filter(|(_, pts)| !pts.is_empty())
         .collect();
-    let grid = if *ui.dark.read() { "#333331" } else { "#DDD9D0" };
+    let grid = if *ui.dark.read() { "#26344A" } else { "#D3DBE6" };
     let top_label = if m == 2 { format!("{top:.0} ms") } else { format!("{} Mbit/s", fmt_mbps(top)) };
     let metrics = vec![ts("Download", "İndirme").to_string(), ts("Upload", "Yükleme").to_string(), ts("Latency", "Gecikme").to_string()];
     let recent: Vec<history::Speed> = speeds.iter().rev().take(10).cloned().collect();
@@ -1106,8 +1106,8 @@ fn Bench() -> Element {
                         div { class: "t", {ts("Which DNS server answers fastest for you?", "Sizin için hangi DNS sunucusu en hızlı yanıt veriyor?")} }
                         div { style: "max-width:520px",
                             {ts(
-                                "Asbrun asks your current DNS server, Google, Cloudflare and OpenDNS for the same 10 popular sites and compares the times. It takes about 10 seconds.",
-                                "Asbrun mevcut DNS sunucunuza, Google'a, Cloudflare'e ve OpenDNS'e aynı 10 yaygın siteyi sorar ve süreleri karşılaştırır. Yaklaşık 10 saniye sürer.",
+                                "Netalp asks your current DNS server, Google, Cloudflare and OpenDNS for the same 10 popular sites and compares the times. It takes about 10 seconds.",
+                                "Netalp mevcut DNS sunucunuza, Google'a, Cloudflare'e ve OpenDNS'e aynı 10 yaygın siteyi sorar ve süreleri karşılaştırır. Yaklaşık 10 saniye sürer.",
                             )}
                         }
                         button { class: "btn pri lg", style: "margin-top:8px", onclick: move |_| ui.start_bench(), {ts("Run benchmark", "Karşılaştırmayı başlat")} }
@@ -1120,9 +1120,9 @@ fn Bench() -> Element {
 }
 
 #[component]
-fn BenchResults(r: Vec<asbrun::dnsbench::Outcome>) -> Element {
-    use asbrun::dnsbench::{advice, advice_text, Advice};
-    use asbrun::probe::fmt_ms;
+fn BenchResults(r: Vec<netalp::dnsbench::Outcome>) -> Element {
+    use netalp::dnsbench::{advice, advice_text, Advice};
+    use netalp::probe::fmt_ms;
     let ui = use_ui();
     let busy = ui.is_busy();
     let mut confirm = use_signal(|| false);
@@ -1169,12 +1169,12 @@ fn BenchResults(r: Vec<asbrun::dnsbench::Outcome>) -> Element {
             if let Some(pr) = switch_to {
                 if confirm() {
                     button { class: "btn ghost", onclick: move |_| confirm.set(false), {ts("Cancel", "Vazgeç")} }
-                    button { class: btn("btn pri", busy), onclick: move |_| { confirm.set(false); ui.run(asbrun::Action::SetDns(pr)); },
-                        {t!("Switch to {}", "{} kullan", asbrun::dnsbench::short_name(pr))}
+                    button { class: btn("btn pri", busy), onclick: move |_| { confirm.set(false); ui.run(netalp::Action::SetDns(pr)); },
+                        {t!("Switch to {}", "{} kullan", netalp::dnsbench::short_name(pr))}
                     }
                 } else {
                     button { class: btn("btn pri", busy), onclick: move |_| confirm.set(true),
-                        {t!("Switch to {}", "{} kullan", asbrun::dnsbench::short_name(pr))}
+                        {t!("Switch to {}", "{} kullan", netalp::dnsbench::short_name(pr))}
                     }
                 }
             }
@@ -1227,7 +1227,7 @@ fn BenchResults(r: Vec<asbrun::dnsbench::Outcome>) -> Element {
 
 #[component]
 fn PrivacyPage() -> Element {
-    use asbrun::privacy::{self as pv, Level};
+    use netalp::privacy::{self as pv, Level};
     let ui = use_ui();
     let p = ui.pal();
     let mut data = use_signal(|| None::<Result<Vec<pv::Item>, String>>);
@@ -1300,8 +1300,8 @@ fn PrivacyPage() -> Element {
                         }
                         p { class: "note",
                             {ts(
-                                "Checked on this computer only: Asbrun reads your DNS, VPN, proxy and IPv6 settings and asks the system which adapter would carry internet traffic. Nothing is sent and nothing is saved. It can't see your public IP or what really reaches a server; an online leak test can.",
-                                "Yalnızca bu bilgisayarda kontrol edilir: Asbrun DNS, VPN, proxy ve IPv6 ayarlarınızı okur ve internet trafiğini hangi bağdaştırıcının taşıyacağını sisteme sorar. Hiçbir şey gönderilmez, kaydedilmez. Genel IP'nizi ya da bir sunucuya gerçekte neyin ulaştığını göremez; bunu çevrimiçi bir sızıntı testi yapabilir.",
+                                "Checked on this computer only: Netalp reads your DNS, VPN, proxy and IPv6 settings and asks the system which adapter would carry internet traffic. Nothing is sent and nothing is saved. It can't see your public IP or what really reaches a server; an online leak test can.",
+                                "Yalnızca bu bilgisayarda kontrol edilir: Netalp DNS, VPN, proxy ve IPv6 ayarlarınızı okur ve internet trafiğini hangi bağdaştırıcının taşıyacağını sisteme sorar. Hiçbir şey gönderilmez, kaydedilmez. Genel IP'nizi ya da bir sunucuya gerçekte neyin ulaştığını göremez; bunu çevrimiçi bir sızıntı testi yapabilir.",
                             )}
                         }
                     }
@@ -1315,7 +1315,7 @@ fn PrivacyPage() -> Element {
 
 #[component]
 fn FirewallPage() -> Element {
-    use asbrun::firewall as fw;
+    use netalp::firewall as fw;
     let ui = use_ui();
     let p = ui.pal();
     let mut data = use_signal(|| None::<Result<fw::Status, String>>);
@@ -1323,8 +1323,8 @@ fn FirewallPage() -> Element {
     let mut at = use_signal(|| None::<String>);
     let mut tab = use_signal(|| 0usize);
     // App waiting for "turn off?" / "block?" to be confirmed (its target).
-    // Debug builds: ASBRUN_DEV_CONFIRM=1 opens the question for node.exe (screenshots).
-    let mut confirm = use_signal(|| (crate::app::screenshot_mode() && crate::app::dev_flag("ASBRUN_DEV_CONFIRM")).then(|| "node.exe".to_string()));
+    // Debug builds: NETALP_DEV_CONFIRM=1 opens the question for node.exe (screenshots).
+    let mut confirm = use_signal(|| (crate::app::screenshot_mode() && crate::app::dev_flag("NETALP_DEV_CONFIRM")).then(|| "node.exe".to_string()));
     let mut working = use_signal(|| false);
     let mut off_list = use_signal(Vec::<fw::Off>::new);
     let demo = crate::app::screenshot_mode();
@@ -1355,7 +1355,7 @@ fn FirewallPage() -> Element {
             let res = crate::worker::blocking(move || if on { fw::turn_on(&target) } else { fw::turn_off(&target) }.map_err(|e| format!("{e:#}"))).await.and_then(|r| r);
             working.set(false);
             let ok = res.is_ok();
-            ui.push_log(asbrun::history::Kind::Repair, title.clone(), ok, res.unwrap_or_else(|e| e));
+            ui.push_log(netalp::history::Kind::Repair, title.clone(), ok, res.unwrap_or_else(|e| e));
             ui.notify(ok, if ok { t!("{title}: done.", "{title} tamamlandı.") } else { t!("{title} failed.", "{title} başarısız oldu.") });
             let mut l = load;
             l();
@@ -1473,7 +1473,7 @@ fn FirewallPage() -> Element {
                                 }
                             }
                             if !off_list().is_empty() {
-                                div { class: "cap", style: "margin:4px 0 0 4px", {t!("Turned off by Asbrun ({})", "Asbrun'un kapattıkları ({})", off_list().len())} }
+                                div { class: "cap", style: "margin:4px 0 0 4px", {t!("Turned off by Netalp ({})", "Netalp'un kapattıkları ({})", off_list().len())} }
                                 div { class: "group fwlist",
                                     for o in off_list() {
                                         div { key: "{o.app}", class: "row",
@@ -1491,13 +1491,13 @@ fn FirewallPage() -> Element {
                         p { class: "note",
                             {if fw::CAN_CHANGE {
                                 ts(
-                                    "Asbrun changes a rule only when you confirm it, one app at a time, and never the system's own rules. Only enabled rules for incoming connections on the network in use are listed, merged per app; outgoing rules are left out because outgoing traffic is usually allowed.",
-                                    "Asbrun bir kuralı yalnızca siz onaylayınca, her seferinde tek uygulama için değiştirir; sistemin kendi kurallarına dokunmaz. Yalnızca kullanılan ağda gelen bağlantılar için etkin kurallar, uygulama başına birleştirilerek listelenir; giden trafiğe genellikle izin verildiğinden giden kurallar gösterilmez.",
+                                    "Netalp changes a rule only when you confirm it, one app at a time, and never the system's own rules. Only enabled rules for incoming connections on the network in use are listed, merged per app; outgoing rules are left out because outgoing traffic is usually allowed.",
+                                    "Netalp bir kuralı yalnızca siz onaylayınca, her seferinde tek uygulama için değiştirir; sistemin kendi kurallarına dokunmaz. Yalnızca kullanılan ağda gelen bağlantılar için etkin kurallar, uygulama başına birleştirilerek listelenir; giden trafiğe genellikle izin verildiğinden giden kurallar gösterilmez.",
                                 )
                             } else {
                                 ts(
-                                    "Asbrun doesn't change existing ufw or firewalld rules; with ufw it can add port rules and edit only those. Only enabled rules for incoming connections are listed.",
-                                    "Asbrun mevcut ufw veya firewalld kurallarını değiştirmez; ufw varsa port kuralı ekleyebilir ve yalnızca bunları düzenler. Yalnızca gelen bağlantılar için etkin kurallar listelenir.",
+                                    "Netalp doesn't change existing ufw or firewalld rules; with ufw it can add port rules and edit only those. Only enabled rules for incoming connections are listed.",
+                                    "Netalp mevcut ufw veya firewalld kurallarını değiştirmez; ufw varsa port kuralı ekleyebilir ve yalnızca bunları düzenler. Yalnızca gelen bağlantılar için etkin kurallar listelenir.",
                                 )
                             }}
                         }
@@ -1508,17 +1508,17 @@ fn FirewallPage() -> Element {
     }
 }
 
-/// Port rules Asbrun added (Windows, Linux with ufw): list, add, edit, delete.
+/// Port rules Netalp added (Windows, Linux with ufw): list, add, edit, delete.
 #[component]
 fn PortRules() -> Element {
-    use asbrun::firewall::{self as fw, PortSpec, Proto};
+    use netalp::firewall::{self as fw, PortSpec, Proto};
     let ui = use_ui();
     let p = ui.pal();
     let demo = crate::app::screenshot_mode();
     let mut rules = use_signal(|| None::<Result<Vec<fw::PortRule>, String>>);
     // None: form closed; Some(None): new rule; Some(Some(id)): editing.
-    // Debug builds: ASBRUN_DEV_FORM=1 opens the form (screenshots).
-    let mut form = use_signal(|| (demo && crate::app::dev_flag("ASBRUN_DEV_FORM")).then_some(None::<String>));
+    // Debug builds: NETALP_DEV_FORM=1 opens the form (screenshots).
+    let mut form = use_signal(|| (demo && crate::app::dev_flag("NETALP_DEV_FORM")).then_some(None::<String>));
     let mut name = use_signal(|| if demo { "Minecraft sunucusu".to_string() } else { String::new() });
     let mut ports = use_signal(|| if demo { "25565".to_string() } else { String::new() });
     let mut proto = use_signal(|| 0usize);
@@ -1569,7 +1569,7 @@ fn PortRules() -> Element {
                 form.set(None);
                 del.set(None);
             }
-            ui.push_log(asbrun::history::Kind::Repair, title.clone(), ok, res.clone().unwrap_or_else(|e| e));
+            ui.push_log(netalp::history::Kind::Repair, title.clone(), ok, res.clone().unwrap_or_else(|e| e));
             ui.notify(ok, if ok { t!("{title}: done.", "{title} tamamlandı.") } else { t!("{title} failed.", "{title} başarısız oldu.") });
             if let Err(e) = res {
                 err.set(Some(e));
@@ -1597,14 +1597,14 @@ fn PortRules() -> Element {
     };
     let list = match rules() {
         None => return rsx! {},
-        Some(Err(e)) => return rsx! { span { class: "note", {t!("Couldn't read Asbrun's port rules: {e}", "Asbrun'un port kuralları okunamadı: {e}")} } },
+        Some(Err(e)) => return rsx! { span { class: "note", {t!("Couldn't read Netalp's port rules: {e}", "Netalp'un port kuralları okunamadı: {e}")} } },
         Some(Ok(l)) => l,
     };
     let wide_open = block() == 0 && from() == 1;
     let editing = matches!(form(), Some(Some(_)));
     rsx! {
         div { style: "display:flex;justify-content:space-between;align-items:center;margin:4px 0 0 4px",
-            div { class: "cap", style: "margin:0", {t!("Port rules added by Asbrun ({})", "Asbrun'un eklediği port kuralları ({})", list.len())} }
+            div { class: "cap", style: "margin:0", {t!("Port rules added by Netalp ({})", "Netalp'un eklediği port kuralları ({})", list.len())} }
             if form().is_none() {
                 button { class: btn("btn sm", working()), onclick: move |_| { let mut o = open; o(None) }, {ts("Add port rule", "Port kuralı ekle")} }
             }
@@ -1663,8 +1663,8 @@ fn PortRules() -> Element {
                 } else {
                     span { class: "note", style: "margin:0",
                         {ts(
-                            "Applies to incoming connections on every network. Asbrun only edits the port rules it added.",
-                            "Her ağda gelen bağlantılara uygulanır. Asbrun yalnızca kendi eklediği port kurallarını düzenler.",
+                            "Applies to incoming connections on every network. Netalp only edits the port rules it added.",
+                            "Her ağda gelen bağlantılara uygulanır. Netalp yalnızca kendi eklediği port kurallarını düzenler.",
                         )}
                     }
                 }
@@ -1682,7 +1682,7 @@ fn PortRules() -> Element {
 
 #[component]
 fn AppsPage() -> Element {
-    use asbrun::connections as cx;
+    use netalp::connections as cx;
     let ui = use_ui();
     let p = ui.pal();
     let mut data = use_signal(|| None::<Result<Vec<cx::Conn>, String>>);
@@ -1766,8 +1766,8 @@ fn AppsPage() -> Element {
 }
 
 #[component]
-fn AppRow(app: asbrun::connections::App, open: Signal<Option<String>>) -> Element {
-    use asbrun::connections::{self as cx, Proto};
+fn AppRow(app: netalp::connections::App, open: Signal<Option<String>>) -> Element {
+    use netalp::connections::{self as cx, Proto};
     let ui = use_ui();
     let is_open = open().as_deref() == Some(app.name.as_str());
     let name = app.name.clone();
@@ -1833,8 +1833,8 @@ fn HistoryOff(what: String) -> Element {
                 div { class: "t", "{what}" }
                 div { class: "d",
                     {ts(
-                        "Turn it on to keep, on this computer only: hourly download and upload totals per adapter, your speed test results, and the reports of the checks and repairs you run. No apps, sites or Wi-Fi networks. Kept 90 days, counted only while Asbrun is open.",
-                        "Açarsanız yalnızca bu bilgisayarda şunlar tutulur: bağdaştırıcı başına saatlik indirme ve yükleme toplamları, hız testi sonuçlarınız ve çalıştırdığınız kontrol ve onarımların raporları. Uygulamalar, siteler ve Wi-Fi ağları tutulmaz. 90 gün saklanır, yalnızca Asbrun açıkken sayılır.",
+                        "Turn it on to keep, on this computer only: hourly download and upload totals per adapter, your speed test results, and the reports of the checks and repairs you run. No apps, sites or Wi-Fi networks. Kept 90 days, counted only while Netalp is open.",
+                        "Açarsanız yalnızca bu bilgisayarda şunlar tutulur: bağdaştırıcı başına saatlik indirme ve yükleme toplamları, hız testi sonuçlarınız ve çalıştırdığınız kontrol ve onarımların raporları. Uygulamalar, siteler ve Wi-Fi ağları tutulmaz. 90 gün saklanır, yalnızca Netalp açıkken sayılır.",
                     )}
                 }
             }
@@ -1849,9 +1849,9 @@ fn HistoryOff(what: String) -> Element {
 fn BadHistoryNotice() -> Element {
     let ui = use_ui();
     let _ = ui.history_rev.read();
-    // Debug builds: ASBRUN_DEV_BAD=1 shows the notice (screenshots).
+    // Debug builds: NETALP_DEV_BAD=1 shows the notice (screenshots).
     let demo = crate::app::screenshot_mode();
-    let file = if demo { crate::app::dev_flag("ASBRUN_DEV_BAD").then(|| std::path::PathBuf::from("history.json.bad")) } else { asbrun::history::bad_file() };
+    let file = if demo { crate::app::dev_flag("NETALP_DEV_BAD").then(|| std::path::PathBuf::from("history.json.bad")) } else { netalp::history::bad_file() };
     let Some(file) = file else { return rsx! {} };
     let folder = file.parent().map(|d| d.display().to_string()).unwrap_or_default();
     rsx! {
@@ -1861,9 +1861,9 @@ fn BadHistoryNotice() -> Element {
                 div { class: "d", {ts("The old file wasn't deleted; it's kept as history.json.bad in the same folder.", "Bozuk dosya silinmedi; history.json.bad adıyla aynı klasörde duruyor.")} }
             }
             if !demo {
-                button { class: "btn sm", onclick: move |_| { if let Err(e) = asbrun::open_url(&folder) { ui.notify(false, format!("{e:#}")); } }, {ts("Open folder", "Klasörü aç")} }
+                button { class: "btn sm", onclick: move |_| { if let Err(e) = netalp::open_url(&folder) { ui.notify(false, format!("{e:#}")); } }, {ts("Open folder", "Klasörü aç")} }
             }
-            button { class: "btn sm", onclick: move |_| { if !demo { asbrun::history::dismiss_bad(); } let mut r = ui.history_rev; *r.write() += 1; }, {ts("OK", "Tamam")} }
+            button { class: "btn sm", onclick: move |_| { if !demo { netalp::history::dismiss_bad(); } let mut r = ui.history_rev; *r.write() += 1; }, {ts("OK", "Tamam")} }
         }
     }
 }
@@ -1878,7 +1878,7 @@ fn HistoryControls() -> Element {
                 {match confirm() {
                     Some(true) => ts("Turn off and delete everything saved so far?", "Kapatılsın ve şimdiye kadar kaydedilenlerin hepsi silinsin mi?"),
                     Some(false) => ts("Delete everything saved so far? Saving stays on.", "Şimdiye kadar kaydedilenlerin hepsi silinsin mi? Kayıt açık kalır."),
-                    None => ts("Saved on this computer only, for 90 days. Counted while Asbrun is open.", "Yalnızca bu bilgisayarda, 90 gün saklanır. Asbrun açıkken sayılır."),
+                    None => ts("Saved on this computer only, for 90 days. Counted while Netalp is open.", "Yalnızca bu bilgisayarda, 90 gün saklanır. Netalp açıkken sayılır."),
                 }}
             }
             div { style: "display:flex;gap:8px;flex:none",
@@ -1907,8 +1907,8 @@ fn weekday(date: &str) -> String {
 
 #[component]
 fn UsagePage() -> Element {
-    use asbrun::history;
-    use asbrun::live::fmt_bytes;
+    use netalp::history;
+    use netalp::live::fmt_bytes;
     let ui = use_ui();
     let mut range = use_signal(|| 1usize);
     let _ = ui.history_rev.read();
@@ -1977,7 +1977,7 @@ fn UsagePage() -> Element {
                 div { class: "group usage",
                     if rx + tx == 0 {
                         div { class: "empty", style: "height:120px;flex:none",
-                            div { {ts("Nothing counted yet for this period. Asbrun adds traffic every minute while it's open.", "Bu dönem için henüz bir şey sayılmadı. Asbrun açıkken her dakika trafiği ekler.")} }
+                            div { {ts("Nothing counted yet for this period. Netalp adds traffic every minute while it's open.", "Bu dönem için henüz bir şey sayılmadı. Netalp açıkken her dakika trafiği ekler.")} }
                         }
                     } else {
                         div { class: "bars",
@@ -2012,7 +2012,7 @@ fn UsagePage() -> Element {
 
 #[component]
 fn HistoryPage() -> Element {
-    use asbrun::history::{self, Kind};
+    use netalp::history::{self, Kind};
     let ui = use_ui();
     let mut filter = use_signal(|| 0usize);
     let open = use_signal(|| None::<String>);
@@ -2079,8 +2079,8 @@ fn HistoryPage() -> Element {
 }
 
 #[component]
-fn HistRow(e: asbrun::history::Event, open: Signal<Option<String>>) -> Element {
-    use asbrun::history::Kind;
+fn HistRow(e: netalp::history::Event, open: Signal<Option<String>>) -> Element {
+    use netalp::history::Kind;
     let ui = use_ui();
     let id = format!("{}{}", e.t, e.title);
     let is_open = open().as_deref() == Some(id.as_str());
@@ -2113,14 +2113,14 @@ fn HistRow(e: asbrun::history::Event, open: Signal<Option<String>>) -> Element {
 struct Track {
     /// (download, upload) bits/s, oldest first, at most 60.
     hist: Vec<(f64, f64)>,
-    last: Option<(std::time::Instant, asbrun::live::Counter)>,
-    first: Option<(std::time::Instant, asbrun::live::Counter)>,
+    last: Option<(std::time::Instant, netalp::live::Counter)>,
+    first: Option<(std::time::Instant, netalp::live::Counter)>,
     peak: (f64, f64),
 }
 
 #[component]
 fn LivePage() -> Element {
-    use asbrun::live;
+    use netalp::live;
     use std::collections::BTreeMap;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
@@ -2201,7 +2201,7 @@ fn LivePage() -> Element {
         .read()
         .as_ref()
         .and_then(|r| r.as_ref().ok())
-        .map(|l| l.iter().filter(|a| a.up && !a.is_virtual).map(|a| (a.name.clone(), asbrun::live::counter_name(a))).collect())
+        .map(|l| l.iter().filter(|a| a.up && !a.is_virtual).map(|a| (a.name.clone(), netalp::live::counter_name(a))).collect())
         .unwrap_or_default();
     let adapters = if crate::app::screenshot_mode() { vec![("Ethernet".to_string(), "Ethernet".to_string()), ("Wi-Fi".to_string(), "Wi-Fi".to_string())] } else { adapters };
     let idx = picked().min(adapters.len().saturating_sub(1));
@@ -2232,8 +2232,8 @@ fn LivePage() -> Element {
     } else {
         String::new()
     };
-    let fill = if ui.dark.read().to_owned() { "rgba(241,239,234,0.10)" } else { "rgba(20,20,19,0.08)" };
-    let grid = if ui.dark.read().to_owned() { "#333331" } else { "#DDD9D0" };
+    let fill = if ui.dark.read().to_owned() { "rgba(237,241,247,0.10)" } else { "rgba(7,32,67,0.08)" };
+    let grid = if ui.dark.read().to_owned() { "#26344A" } else { "#D3DBE6" };
     let top_label = live::fmt_bps(top);
     rsx! {
         Head {
@@ -2310,7 +2310,7 @@ fn LivePage() -> Element {
 
 #[component]
 fn EthernetPage() -> Element {
-    use asbrun::ethernet::{findings, fmt_count, fmt_pct, verdict};
+    use netalp::ethernet::{findings, fmt_count, fmt_pct, verdict};
     let ui = use_ui();
     let p = ui.pal();
     let mut picked = use_signal(|| 0usize);
@@ -2367,7 +2367,7 @@ fn EthernetPage() -> Element {
                     let (headline, detail) = verdict(&l, &f, watch.is_some());
                     let c = l.counters;
                     let dash = || "—".to_string();
-                    let w = |v: fn(&asbrun::ethernet::Counters) -> u64| watch.as_ref().map(|c| fmt_count(v(c))).unwrap_or_else(dash);
+                    let w = |v: fn(&netalp::ethernet::Counters) -> u64| watch.as_ref().map(|c| fmt_count(v(c))).unwrap_or_else(dash);
                     let name = l.name.clone();
                     rsx! {
                         div { class: "band soft",
@@ -2379,8 +2379,8 @@ fn EthernetPage() -> Element {
                                 div { class: "s", {l.link_changes.map(|n| t!("{n} drop(s) since start-up", "açılıştan beri {n} kopma")).unwrap_or_default()} }
                             }
                             div { class: "stat", div { class: "k", {ts("Link speed", "Bağlantı hızı")} }
-                                div { class: "v", {l.speed_bps.filter(|_| l.connected).map(asbrun::adapters::format_speed).unwrap_or_else(dash)} }
-                                div { class: "s", {l.capable_bps().map(|c| t!("adapter max {}", "en çok {}", asbrun::adapters::format_speed(c))).unwrap_or_default()} }
+                                div { class: "v", {l.speed_bps.filter(|_| l.connected).map(netalp::adapters::format_speed).unwrap_or_else(dash)} }
+                                div { class: "s", {l.capable_bps().map(|c| t!("adapter max {}", "en çok {}", netalp::adapters::format_speed(c))).unwrap_or_default()} }
                             }
                             div { class: "stat", div { class: "k", {ts("Duplex", "Çift yönlülük")} }
                                 div { class: "v", {match l.full_duplex.filter(|_| l.connected) { Some(true) => ts("Full", "Tam").to_string(), Some(false) => ts("Half", "Yarım").to_string(), None => dash() }} }
@@ -2431,8 +2431,8 @@ fn EthernetPage() -> Element {
                         }
                         p { class: "note",
                             {ts(
-                                "Asbrun looks for a link stuck at 100 Mbit/s (often a worn cable or an old Cat5 cable with a broken pair), half duplex, and errors that keep growing. A few dropped packets are normal. If it warns, try another cable or router port first.",
-                                "Asbrun 100 Mbit/s'de takılı kalan bağlantıya (çoğunlukla yıpranmış ya da teli kopuk eski bir Cat5 kablo), yarım çift yönlülüğe ve artmaya devam eden hatalara bakar. Birkaç düşen paket normaldir. Uyarı verirse önce başka bir kablo veya modem portu deneyin.",
+                                "Netalp looks for a link stuck at 100 Mbit/s (often a worn cable or an old Cat5 cable with a broken pair), half duplex, and errors that keep growing. A few dropped packets are normal. If it warns, try another cable or router port first.",
+                                "Netalp 100 Mbit/s'de takılı kalan bağlantıya (çoğunlukla yıpranmış ya da teli kopuk eski bir Cat5 kablo), yarım çift yönlülüğe ve artmaya devam eden hatalara bakar. Birkaç düşen paket normaldir. Uyarı verirse önce başka bir kablo veya modem portu deneyin.",
                             )}
                         }
                     }
@@ -2446,7 +2446,7 @@ fn EthernetPage() -> Element {
 
 #[component]
 fn Devices() -> Element {
-    use asbrun::devices::{state_text, State};
+    use netalp::devices::{state_text, State};
     let ui = use_ui();
     let p = ui.pal();
     use_hook(move || {
@@ -2482,8 +2482,8 @@ fn Devices() -> Element {
                     let total = lan.devices.len();
                     let active = lan.active();
                     let router = lan.router().map(|d| (d.ip.to_string(), d.state));
-                    let kind = asbrun::adapters::kind_name(lan.kind, false);
-                    let report = asbrun::devices::report(&lan);
+                    let kind = netalp::adapters::kind_name(lan.kind, false);
+                    let report = netalp::devices::report(&lan);
                     rsx! {
                         div { class: "stats",
                             div { class: "stat", div { class: "k", {ts("Network", "Ağ")} } div { class: "v", "{lan.network}" } div { class: "s", {if lan.adapter == kind { lan.adapter.clone() } else { format!("{} · {kind}", lan.adapter) }} } }
@@ -2526,8 +2526,8 @@ fn Devices() -> Element {
                         div { style: "display:flex;gap:12px;align-items:flex-start",
                             p { class: "note grow", style: "flex:1",
                                 {ts(
-                                    "This list comes from your computer's memory of devices it talked to recently (the neighbor table); Asbrun doesn't scan the network, so sleeping devices may be missing. Names are asked from your router. \"Private\" means the device hides its hardware address, as phones do by default.",
-                                    "Bu liste, bilgisayarınızın yakın zamanda iletişim kurduğu cihazları tuttuğu komşu tablosundan gelir; Asbrun ağı taramaz, bu yüzden uykudaki cihazlar eksik olabilir. Adlar modeminize sorulur. \"Gizli\", cihazın donanım adresini sakladığı anlamına gelir; telefonlar varsayılan olarak bunu yapar.",
+                                    "This list comes from your computer's memory of devices it talked to recently (the neighbor table); Netalp doesn't scan the network, so sleeping devices may be missing. Names are asked from your router. \"Private\" means the device hides its hardware address, as phones do by default.",
+                                    "Bu liste, bilgisayarınızın yakın zamanda iletişim kurduğu cihazları tuttuğu komşu tablosundan gelir; Netalp ağı taramaz, bu yüzden uykudaki cihazlar eksik olabilir. Adlar modeminize sorulur. \"Gizli\", cihazın donanım adresini sakladığı anlamına gelir; telefonlar varsayılan olarak bunu yapar.",
                                 )}
                             }
                             button { class: "btn sm", style: "flex:none", onclick: move |_| ui.copy(report.clone()),
@@ -2547,14 +2547,14 @@ fn Devices() -> Element {
 /// The hosts file as read: parsed, the text, and whether an original copy exists.
 #[derive(Clone, PartialEq)]
 struct HostsFile {
-    parsed: asbrun::hosts::Hosts,
+    parsed: netalp::hosts::Hosts,
     text: String,
     has_backup: bool,
 }
 
 #[component]
 fn HostsPage() -> Element {
-    use asbrun::hosts;
+    use netalp::hosts;
     let ui = use_ui();
     let p = ui.pal();
     let mut tab = use_signal(|| 0usize);
@@ -2729,7 +2729,7 @@ fn HostsPage() -> Element {
                     div { class: "band soft",
                         div { class: "grow",
                             div { class: "t", {ts("Restore the original hosts file?", "Özgün hosts dosyası geri yüklensin mi?")} }
-                            div { class: "d", {ts("The file goes back to how it was before Asbrun's first save. Later changes are lost.", "Dosya, Asbrun'un ilk kaydından önceki haline döner. Sonraki değişiklikler kaybolur.")} }
+                            div { class: "d", {ts("The file goes back to how it was before Netalp's first save. Later changes are lost.", "Dosya, Netalp'un ilk kaydından önceki haline döner. Sonraki değişiklikler kaybolur.")} }
                         }
                         button { class: "btn ghost", onclick: move |_| confirm_restore.set(false), {ts("Cancel", "Vazgeç")} }
                         button { class: btn("btn pri", busy), onclick: move |_| { confirm_restore.set(false); ui.save_hosts(String::new(), true); }, {ts("Restore", "Geri yükle")} }
@@ -2737,15 +2737,15 @@ fn HostsPage() -> Element {
                 }
                 p { class: "note",
                     if f.has_backup {
-                        {ts("The original file was copied before Asbrun's first save. ", "Özgün dosya, Asbrun'un ilk kaydından önce kopyalandı. ")}
+                        {ts("The original file was copied before Netalp's first save. ", "Özgün dosya, Netalp'un ilk kaydından önce kopyalandı. ")}
                         a { onclick: move |_| confirm_restore.set(true), {ts("Restore original", "Özgün dosyayı geri yükle")} }
                         {ts(". ", ". ")}
                     } else {
                         {ts("The original file is copied before the first save. ", "Özgün dosya ilk kayıttan önce kopyalanır. ")}
                     }
                     {ts(
-                        "Comments and lines Asbrun doesn't recognise are kept as they are.",
-                        "Yorumlar ve Asbrun'un tanımadığı satırlar olduğu gibi korunur.",
+                        "Comments and lines Netalp doesn't recognise are kept as they are.",
+                        "Yorumlar ve Netalp'un tanımadığı satırlar olduğu gibi korunur.",
                     )}
                 }
             }
@@ -2768,13 +2768,13 @@ async fn worker_read_hosts() -> Result<HostsFile, String> {
     let demo = crate::app::screenshot_mode();
     crate::worker::blocking(move || {
         if demo {
-            let parsed = asbrun::hosts::demo();
+            let parsed = netalp::hosts::demo();
             let text = parsed.render();
             return Ok(HostsFile { parsed, text, has_backup: true });
         }
-        let path = asbrun::hosts::path();
-        let (parsed, text) = asbrun::hosts::load(&path).map_err(|e| format!("{e:#}"))?;
-        Ok(HostsFile { parsed, text, has_backup: asbrun::hosts::backup_path(&path).exists() })
+        let path = netalp::hosts::path();
+        let (parsed, text) = netalp::hosts::load(&path).map_err(|e| format!("{e:#}"))?;
+        Ok(HostsFile { parsed, text, has_backup: netalp::hosts::backup_path(&path).exists() })
     })
     .await
     .and_then(|r| r)
@@ -2828,7 +2828,7 @@ fn Adapters() -> Element {
                 },
                 Some(Ok(list)) => {
                     let virtual_count = list.iter().filter(|a| a.is_virtual).count();
-                    let shown: Vec<asbrun::adapters::Adapter> =
+                    let shown: Vec<netalp::adapters::Adapter> =
                         list.iter().filter(|a| show_virtual() || !a.is_virtual).cloned().collect();
                     let sel_name = picked()
                         .filter(|n| shown.iter().any(|a| &a.name == n))
@@ -2880,8 +2880,8 @@ fn Adapters() -> Element {
 }
 
 /// "Wi-Fi · 192.168.1.24" / "Not connected" (the device name is in the details).
-fn adapter_line(a: &asbrun::adapters::Adapter) -> String {
-    let kind = asbrun::adapters::kind_name(a.kind, a.is_virtual);
+fn adapter_line(a: &netalp::adapters::Adapter) -> String {
+    let kind = netalp::adapters::kind_name(a.kind, a.is_virtual);
     match (a.up, a.ipv4.first()) {
         (true, Some(ip)) => format!("{kind} · {}", ip.split('/').next().unwrap_or(ip)),
         (true, None) => kind.to_string(),
@@ -2890,12 +2890,12 @@ fn adapter_line(a: &asbrun::adapters::Adapter) -> String {
 }
 
 #[component]
-fn AdapterDetail(a: asbrun::adapters::Adapter) -> Element {
+fn AdapterDetail(a: netalp::adapters::Adapter) -> Element {
     let ui = use_ui();
     let p = ui.pal();
     let dash = "—".to_string();
     let join = |v: &[String]| if v.is_empty() { dash.clone() } else { v.join(", ") };
-    let kind = asbrun::adapters::kind_name(a.kind, a.is_virtual);
+    let kind = netalp::adapters::kind_name(a.kind, a.is_virtual);
     let mac = a.mac.clone();
     let ipv4 = a.ipv4.clone();
     let details = a.details();
@@ -3179,7 +3179,7 @@ fn Profiles() -> Element {
                         Some(b) => rsx! {
                             div { class: "row",
                                 div { class: "grow",
-                                    div { class: "lbl", {ts("Restore what you had before Asbrun", "Asbrun'dan önceki ayarlara dön")} }
+                                    div { class: "lbl", {ts("Restore what you had before Netalp", "Netalp'dan önceki ayarlara dön")} }
                                     div { class: "sub", {t!("Saved {} · {}", "{} kaydedildi · {}", b.created, b.summary())} }
                                 }
                                 button { class: btn("btn", busy), onclick: move |_| ui.run(Action::RestoreBackup), {ts("Restore", "Geri yükle")} }
@@ -3192,7 +3192,7 @@ fn Profiles() -> Element {
                                 button {
                                     class: btn("btn ghost", busy),
                                     onclick: move |_| {
-                                        asbrun::backup::discard();
+                                        netalp::backup::discard();
                                         ui.refresh_current();
                                         ui.notify(true, ts("Saved settings forgotten.", "Kayıtlı ayarlar unutuldu.").into());
                                     },
@@ -3204,7 +3204,7 @@ fn Profiles() -> Element {
                             div { class: "row",
                                 div { class: "grow",
                                     div { class: "lbl", {ts("Nothing saved yet", "Henüz kayıt yok")} }
-                                    div { class: "sub", {ts("Before its first DNS or proxy change, Asbrun saves your current settings here so you can always go back.", "Asbrun, ilk DNS veya proxy değişikliğinden önce mevcut ayarlarınızı burada saklar; böylece her zaman geri dönebilirsiniz.")} }
+                                    div { class: "sub", {ts("Before its first DNS or proxy change, Netalp saves your current settings here so you can always go back.", "Netalp, ilk DNS veya proxy değişikliğinden önce mevcut ayarlarınızı burada saklar; böylece her zaman geri dönebilirsiniz.")} }
                                 }
                             }
                         },
@@ -3245,7 +3245,7 @@ fn Activity() -> Element {
     rsx! {
         Head {
             title: Page::Activity.title().to_string(),
-            sub: ts("What Asbrun ran in this session, with the output.", "Asbrun'un bu oturumda çalıştırdıkları ve çıktıları.").to_string(),
+            sub: ts("What Netalp ran in this session, with the output.", "Netalp'un bu oturumda çalıştırdıkları ve çıktıları.").to_string(),
             button { class: btn("btn", empty), onclick: move |_| ui.copy(all.clone()),
                 Icon { name: "copy", color: p.text.to_string(), size: 15, weight: 2.0 }
                 {ts("Copy", "Kopyala")}
@@ -3284,7 +3284,7 @@ fn Activity() -> Element {
                     }
                 }
             }
-            p { class: "note", {ts("Kept only while Asbrun is open. Nothing is written to disk.", "Yalnızca Asbrun açıkken tutulur. Diske hiçbir şey yazılmaz.")} }
+            p { class: "note", {ts("Kept only while Netalp is open. Nothing is written to disk.", "Yalnızca Netalp açıkken tutulur. Diske hiçbir şey yazılmaz.")} }
         }
     }
 }
@@ -3299,16 +3299,16 @@ fn Settings() -> Element {
     let lang = (ui.lang)();
     // Screenshots show a generic path instead of the real user profile.
     let folder = if crate::app::screenshot_mode() {
-        r"C:\Users\you\AppData\Roaming\asbrun".to_string()
+        r"C:\Users\you\AppData\Roaming\netalp".to_string()
     } else {
-        asbrun::settings::config_dir().map(|d| d.display().to_string()).unwrap_or_else(|| "—".into())
+        netalp::settings::config_dir().map(|d| d.display().to_string()).unwrap_or_else(|| "—".into())
     };
     let copy_folder = folder.clone();
     let themes = vec![ts("System", "Sistem").to_string(), ts("Light", "Açık").to_string(), ts("Dark", "Koyu").to_string()];
     let theme_on = ThemeChoice::ALL.iter().position(|t| *t == theme).unwrap_or(0);
     let langs: Vec<String> = Lang::ALL.iter().map(|l| l.native_name().to_string()).collect();
     let lang_on = Lang::ALL.iter().position(|l| *l == lang).unwrap_or(0);
-    let system = if cfg!(windows) { "Windows" } else { asbrun::os_name() };
+    let system = if cfg!(windows) { "Windows" } else { netalp::os_name() };
     rsx! {
         Head {
             title: Page::Settings.title().to_string(),
@@ -3363,17 +3363,15 @@ fn Settings() -> Element {
 fn About() -> Element {
     let ui = use_ui();
     let p = ui.pal();
-    let mut query = use_signal(String::new);
-    let comps = asbrun::third_party::components();
-    let q = query();
-    let shown: Vec<_> = comps.iter().filter(|c| q.trim().is_empty() || c.matches(q.trim())).collect();
+    let comps = netalp::third_party::components();
+    let ids = netalp::third_party::license_ids(comps.iter().copied());
     let list = comps.iter().map(|c| format!("{} {} — {}", c.name, c.version, c.license)).collect::<Vec<_>>().join("\n");
     let total = comps.len();
     let version = env!("CARGO_PKG_VERSION");
     let links: [(&str, &'static str); 3] = [
-        (ts("Source", "Kaynak kodu"), asbrun::third_party::REPOSITORY_URL),
-        (ts("Privacy", "Gizlilik"), asbrun::third_party::PRIVACY_URL),
-        (ts("Support", "Destek ol"), asbrun::DONATE_URL),
+        (ts("Source", "Kaynak kodu"), netalp::third_party::REPOSITORY_URL),
+        (ts("Privacy", "Gizlilik"), netalp::third_party::PRIVACY_URL),
+        (ts("Support", "Destek ol"), netalp::DONATE_URL),
     ];
     rsx! {
         Head {
@@ -3382,10 +3380,10 @@ fn About() -> Element {
         }
         div { class: "content",
             div { style: "display:flex;align-items:center;gap:16px",
-                Logo { size: 52, ink: p.text.to_string(), paper: p.panel.to_string() }
+                Emblem { size: 56, ink: p.text.to_string() }
                 div { style: "flex:1",
-                    div { style: "font-size:18px;font-weight:600", "Asbrun {version}" }
-                    div { class: "val", {t!("Network Management Utility · MIT License · {}", "Ağ yönetim aracı · MIT Lisansı · {}", asbrun::os_name())} }
+                    div { style: "font-size:18px;font-weight:600", "Netalp {version}" }
+                    div { class: "val", {t!("Network Management Utility by NidusByte · MIT License · {}", "NidusByte ağ yönetim aracı · MIT Lisansı · {}", netalp::os_name())} }
                 }
                 for (label, url) in links {
                     a { key: "{url}", style: "display:flex;align-items:center;gap:4px;font-size:13px", onclick: move |_| ui.open(url),
@@ -3396,37 +3394,36 @@ fn About() -> Element {
             }
             p { class: "note", style: "font-size:13.5px;color:var(--muted)",
                 {ts(
-                    "No account, no telemetry, no analytics. Asbrun only changes your network settings when you ask it to, and opens links only when you click them.",
-                    "Hesap yok, telemetri yok, analiz yok. Asbrun ağ ayarlarınızı yalnızca siz istediğinizde değiştirir, bağlantıları yalnızca siz tıkladığınızda açar.",
+                    "No account, no telemetry, no analytics. Netalp only changes your network settings when you ask it to, and opens links only when you click them.",
+                    "Hesap yok, telemetri yok, analiz yok. Netalp ağ ayarlarınızı yalnızca siz istediğinizde değiştirir, bağlantıları yalnızca siz tıkladığınızda açar.",
                 )}
             }
             div {
                 div { class: "caprow",
                     span { class: "cap", {t!("Open source components · {total}", "Açık kaynak bileşenler · {total}")} }
-                    div { class: "search",
-                        input { r#type: "text", value: "{query}", placeholder: ts("Filter", "Filtrele"), oninput: move |e| query.set(e.value()) }
-                    }
                     button { class: "btn sm", onclick: move |_| ui.copy(list.clone()),
                         Icon { name: "copy", color: p.text.to_string(), size: 14, weight: 2.0 }
-                        {ts("Copy list", "Listeyi kopyala")}
+                        {ts("Copy component list", "Bileşen listesini kopyala")}
                     }
                 }
-                div { class: "group", style: "padding:4px 16px",
-                    for (i, c) in shown.iter().enumerate() {
-                        div { key: "{c.name}{c.version}", style: if i == 0 { "display:flex;gap:12px;padding:5px 0;font-size:13px" } else { "display:flex;gap:12px;padding:5px 0;font-size:13px;border-top:1px solid var(--line)" },
-                            span { style: "flex:1", "{c.name} " span { style: "color:var(--faint)", "{c.version}" } }
-                            span { class: "val", "{c.license}" }
+                p { style: "margin:6px 4px 0;font-size:13.5px;line-height:1.6",
+                    {t!("Netalp is built with {total} open source components. They come under these licenses: ", "Netalp, {total} açık kaynak bileşenle yapıldı. Bunlar şu lisanslarla gelir: ")}
+                    for (i, id) in ids.iter().enumerate() {
+                        span { key: "{id}",
+                            // Only ", " separators: Blitz drops spaces around links in other
+                            // forms (" and " rendered as "ISCandNCSA").
+                            if i > 0 {
+                                ", "
+                            }
+                            a { onclick: { let url = netalp::third_party::spdx_url(id); move |_| if let Err(e) = netalp::open_url(&url) { ui.notify(false, format!("{e:#}")) } }, "{id}" }
                         }
                     }
-                    if shown.is_empty() {
-                        div { class: "val", style: "padding:8px 0", {ts("No match.", "Eşleşme yok.")} }
-                    }
+                    "."
                 }
-                p { class: "note", style: "margin:10px 4px 0",
-                    {ts(
-                        "Each component keeps its own license. The full license texts ship in THIRD_PARTY_NOTICES.txt with every download and are in the source repository.",
-                        "Her bileşen kendi lisansıyla gelir. Lisans metinlerinin tamamı her indirmede THIRD_PARTY_NOTICES.txt dosyasında ve kaynak deposunda yer alır.",
-                    )}
+                p { class: "note", style: "margin:8px 4px 0",
+                    {ts("Each component keeps its own license. Which component uses which license, and the full license texts, are in ", "Her bileşen kendi lisansıyla gelir. Hangi bileşenin hangi lisansla geldiği ve lisans metinlerinin tamamı ")}
+                    a { onclick: move |_| ui.open(netalp::third_party::NOTICES_URL), "THIRD_PARTY_NOTICES" }
+                    {ts(", which also ships with every download.", " dosyasında; bu dosya her indirmede de var.")}
                 }
             }
         }

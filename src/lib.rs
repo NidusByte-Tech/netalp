@@ -1,4 +1,4 @@
-//! asbrun core: platform network operations shared by the CLI and the GUI.
+//! netalp core: platform network operations shared by the CLI and the GUI.
 
 // Declared first so the `t!` macro is available in the modules below.
 #[macro_use]
@@ -83,7 +83,7 @@ pub const DONATE_URL: &str = "https://buymeacoffee.com/berksemerci";
 
 /// Opens an `https://` URL in the browser of the logged-in desktop user.
 ///
-/// asbrun runs elevated, so a plain "open URL" would start the browser with
+/// netalp runs elevated, so a plain "open URL" would start the browser with
 /// administrator/root rights; the platform layer hands the URL to the user's
 /// own session instead.
 pub fn open_url(url: &str) -> anyhow::Result<()> {

@@ -1,6 +1,6 @@
-//! Windows only: embeds the app icon (assets/icon/asbrun.ico) and version
-//! information into asbrun-gui.exe and asbrun.exe, so Explorer, the taskbar
-//! and Task Manager show the Asbrun logo and name.
+//! Windows only: embeds the app icon (assets/icon/netalp.ico) and version
+//! information into netalp-gui.exe and netalp.exe, so Explorer, the taskbar
+//! and Task Manager show the Netalp logo and name.
 //!
 //! The Win32 resource file (.res) is written here in plain Rust: no extra
 //! build dependency and no resource compiler is needed for MSVC builds, whose
@@ -11,7 +11,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const ICON: &str = "assets/icon/asbrun.ico";
+const ICON: &str = "assets/icon/netalp.ico";
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
@@ -26,13 +26,13 @@ fn main() {
     let mut res = Res::default();
     add_icon(&mut res, &ico);
     res.add(RT_VERSION, 1, &version_info(&version));
-    let res_path = out.join("asbrun.res");
-    std::fs::write(&res_path, &res.0).expect("write asbrun.res");
+    let res_path = out.join("netalp.res");
+    std::fs::write(&res_path, &res.0).expect("write netalp.res");
 
     let obj = if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         res_path
     } else {
-        match to_coff(&res_path, &out.join("asbrun-res.o")) {
+        match to_coff(&res_path, &out.join("netalp-res.o")) {
             Some(o) => o,
             None => {
                 println!("cargo:warning=windres not found: the executables will have no icon (see build.ps1)");
@@ -166,12 +166,12 @@ fn version_info(version: &str) -> Vec<u8> {
     } // flags mask/flags, VOS_NT_WINDOWS32, VFT_APP, subtype, date
 
     let strings: Vec<Vec<u8>> = [
-        ("CompanyName", "Berk Semerci"),
-        ("FileDescription", "Asbrun"),
+        ("CompanyName", "NidusByte"),
+        ("FileDescription", "Netalp network management utility"),
         ("FileVersion", version),
-        ("InternalName", "asbrun"),
+        ("InternalName", "netalp"),
         ("LegalCopyright", "Copyright (c) 2026 Berk Semerci. MIT License."),
-        ("ProductName", "Asbrun"),
+        ("ProductName", "Netalp"),
         ("ProductVersion", version),
     ]
     .iter()

@@ -1,12 +1,12 @@
 //! Small per-user preferences (language, theme), one plain-text file each in
 //! the user's config folder:
-//! - Windows: `%APPDATA%\asbrun`
-//! - macOS: `~/Library/Application Support/asbrun`
-//! - Linux: `$XDG_CONFIG_HOME/asbrun` or `~/.config/asbrun`
+//! - Windows: `%APPDATA%\netalp`
+//! - macOS: `~/Library/Application Support/netalp`
+//! - Linux: `$XDG_CONFIG_HOME/netalp` or `~/.config/netalp`
 
 use std::path::PathBuf;
 
-/// Asbrun's per-user config folder.
+/// Netalp's per-user config folder.
 pub fn config_dir() -> Option<PathBuf> {
     let base = if cfg!(windows) {
         std::env::var_os("APPDATA").map(PathBuf::from)
@@ -17,11 +17,19 @@ pub fn config_dir() -> Option<PathBuf> {
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
     }?;
-    let dir = base.join("asbrun");
-    // Versions before the rename used a "netfix" folder: move it over once.
-    let legacy = base.join("netfix");
-    if !dir.exists() && legacy.is_dir() && std::fs::rename(&legacy, &dir).is_err() {
-        return Some(legacy);
+    let dir = base.join("netalp");
+    // Older versions used an "asbrun" (0.8.0–0.11.0) or "netfix" (before
+    // 0.8.0) folder: move the newest one over once.
+    if !dir.exists() {
+        for old in ["asbrun", "netfix"] {
+            let legacy = base.join(old);
+            if legacy.is_dir() {
+                if std::fs::rename(&legacy, &dir).is_err() {
+                    return Some(legacy);
+                }
+                break;
+            }
+        }
     }
     Some(dir)
 }

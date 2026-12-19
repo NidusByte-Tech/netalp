@@ -1,4 +1,4 @@
-//! Local privacy check (Tests › Privacy check, `asbrun privacy`).
+//! Local privacy check (Tests › Privacy check, `netalp privacy`).
 //!
 //! Looks only at this computer's settings: VPN adapters, which adapter
 //! carries internet traffic (a route lookup, nothing is sent), DNS servers,

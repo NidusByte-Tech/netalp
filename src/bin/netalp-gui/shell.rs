@@ -1,8 +1,8 @@
 //! Window launcher for the Dioxus Native (Blitz) UI.
 //!
 //! `dioxus_native::launch` does not hand the winit window to components, and
-//! Asbrun draws its own title bar (no system frame), so it needs the window to
-//! drag, minimize, maximize and resize it. This launcher is the setup of
+//! Netalp draws its own title bar (no system frame), so it needs the window to
+//! drag and minimize it. The window has a fixed size and opens centered. This launcher is the setup of
 //! `dioxus_native::launch_cfg` minus networking and hot reload, plus a
 //! [`WindowCtl`] context that components use for those window commands.
 
@@ -14,7 +14,7 @@ use std::sync::Arc;
 use winit::application::ApplicationHandler;
 use winit::event::{StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
-use winit::window::{ResizeDirection, Window, WindowAttributes, WindowId};
+use winit::window::{Window, WindowAttributes, WindowId};
 
 /// Window commands for the custom title bar. Available as a context.
 #[derive(Clone)]
@@ -26,21 +26,8 @@ impl WindowCtl {
         let _ = self.0.drag_window();
     }
 
-    /// Starts resizing from an edge or corner (call on mouse down).
-    pub fn resize(&self, dir: ResizeDirection) {
-        let _ = self.0.drag_resize_window(dir);
-    }
-
     pub fn minimize(&self) {
         self.0.set_minimized(true);
-    }
-
-    pub fn toggle_maximize(&self) {
-        self.0.set_maximized(!self.0.is_maximized());
-    }
-
-    pub fn is_maximized(&self) -> bool {
-        self.0.is_maximized()
     }
 
     /// True when the operating system uses a dark theme (dark if unknown).
@@ -68,6 +55,8 @@ impl ApplicationHandler<BlitzShellEvent> for App {
         if let Some(config) = self.pending.take() {
             let mut view = View::init(config, event_loop, &self.proxy);
             round_corners(&view.window);
+            center(&view.window);
+            view.window.set_visible(true);
             let ctl = WindowCtl(view.window.clone());
             let id = view.window_id();
             let doc = view.downcast_doc_mut::<DioxusDocument>();
@@ -99,6 +88,16 @@ impl ApplicationHandler<BlitzShellEvent> for App {
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: BlitzShellEvent) {
         self.inner.user_event(event_loop, event);
     }
+}
+
+/// Moves the window to the middle of its monitor (the primary one if unknown).
+/// It is created hidden (see `attributes` in main.rs), so it doesn't jump.
+fn center(window: &Window) {
+    let Some(m) = window.current_monitor().or_else(|| window.primary_monitor()) else { return };
+    let (area, at, size) = (m.size(), m.position(), window.outer_size());
+    let x = at.x + (area.width.saturating_sub(size.width) / 2) as i32;
+    let y = at.y + (area.height.saturating_sub(size.height) / 2) as i32;
+    window.set_outer_position(winit::dpi::PhysicalPosition::new(x, y));
 }
 
 /// Opens the window and runs `root` until the window closes.

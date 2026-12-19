@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=Asbrun
+Name=Netalp
 GenericName=Network management tool
 Comment=Flush DNS, renew your IP, switch DNS, manage the proxy and find the clearest Wi-Fi channel
-Exec=asbrun-gui
-Icon=asbrun
+Exec=netalp-gui
+Icon=netalp
 Terminal=false
 Categories=Network;Utility;System;
 Keywords=dns;ip;proxy;wifi;network;

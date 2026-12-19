@@ -1,10 +1,10 @@
 # Third-Party Notices
 
-Asbrun is released under the [MIT License](LICENSE) (Copyright (c) 2026 Berk Semerci). The
+Netalp is released under the [MIT License](LICENSE) (Copyright (c) 2026 Berk Semerci). The
 downloadable packages (Windows, macOS and Linux) also contain third-party software, each
 distributed under its own license:
 
-- the Rust crates compiled into the `asbrun-gui` and `asbrun` binaries, including the material
+- the Rust crates compiled into the `netalp-gui` and `netalp` binaries, including the material
   some of them embed (style sheets, a font, code derived from other projects);
 - the parts of the Rust standard library and runtime that the compiler links into every Rust
   program;
@@ -13,7 +13,7 @@ distributed under its own license:
 The current inventory lists **288 components on Windows, 307 on macOS and 340 on Linux**,
 audited for Rust 1.100.1.
 
-Asbrun was called NetFix before version 0.8.0. The 0.8.0 desktop app is built on Dioxus and Blitz
+Netalp was called Asbrun from 0.8.0 to 0.11.0, and NetFix before that. The 0.8.0 desktop app is built on Dioxus and Blitz
 (with Mozilla's Stylo CSS engine and the Vello renderer) instead of egui, so its component list
 changed almost completely.
 
@@ -23,16 +23,16 @@ passing them is not a guarantee of legal compliance on its own. Open questions a
 
 ## Where to find the full license texts
 
-The complete license texts ship with every copy of Asbrun, so the notices stay with the binaries:
+The complete license texts ship with every copy of Netalp, so the notices stay with the binaries:
 
 - **In the app:** sidebar › *About* › *Open source licenses*. Open a component to see its license,
   copyright lines and license texts. This works offline: the inventory is embedded in the binary.
-- **On the command line:** `asbrun licenses` (no administrator rights needed).
+- **On the command line:** `netalp licenses` (no administrator rights needed).
 - **Inside each package:** `THIRD_PARTY_NOTICES.txt`, next to `LICENSE`. On macOS both files are
-  also inside `Asbrun.app/Contents/Resources/`.
+  also inside `Netalp.app/Contents/Resources/`.
 - **On the release page:**
-  - `asbrun-<version>-<platform>-THIRD_PARTY_NOTICES.txt`;
-  - an SPDX 2.3 SBOM for each platform (`asbrun-<version>-<platform>.spdx.json`).
+  - `netalp-<version>-<platform>-THIRD_PARTY_NOTICES.txt`;
+  - an SPDX 2.3 SBOM for each platform (`netalp-<version>-<platform>.spdx.json`).
 - **In this repository:**
   - [`third_party/notices.json`](third_party/notices.json): the generated inventory.
   - [`licenses/`](licenses/): texts that the crates themselves don't contain. These are standard
@@ -48,17 +48,17 @@ Each component records:
 
 - its name and version;
 - its original SPDX expression;
-- the license Asbrun uses it under (`used_under`);
+- the license Netalp uses it under (`used_under`);
 - the platforms whose build contains it;
 - how it is included:
   - `static`: a crate compiled in;
   - `toolchain-static`: the Rust std and runtime;
-  - `adapted-source`: code or a method of another project, ported into Asbrun's own source;
+  - `adapted-source`: code or a method of another project, ported into Netalp's own source;
 - the verbatim copyright lines from its license, NOTICE and source files;
 - the review that accepted it, where one was needed;
 - its license texts.
 
-If a crate ships no text for the license Asbrun uses, the standard
+If a crate ships no text for the license Netalp uses, the standard
 [SPDX License List](https://spdx.org/licenses/) text is added. If a crate has no copyright line,
 the review records where attribution comes from. Crates reviewed for 0.7.0 were also checked
 against their upstream tag. Crates new in 0.8.0 were reviewed from the files of the published
@@ -87,7 +87,7 @@ The script enforces:
   - Every identifier must be on the SPDX License List.
   - Invalid or unknown expressions fail.
 - **Choice between alternatives.**
-  - Asbrun picks the alternative with the fewest licenses, then MIT, then Apache-2.0, then the
+  - Netalp picks the alternative with the fewest licenses, then MIT, then Apache-2.0, then the
     order above.
   - The choice is recorded as `used_under`.
   - A copyleft alternative is never chosen when a permissive one exists.
@@ -121,8 +121,8 @@ The script enforces:
 
 | Component | License expression | Used under | Why |
 |---|---|---|---|
-| `memchr` 2.8.3 (crate and std copy), `byteorder` 1.5.1, `byteorder-lite` 0.1.0, `termcolor` 1.4.1, `winapi-util` 0.1.11 | `Unlicense OR MIT` | `MIT` | Dual-licensed; Asbrun takes MIT. |
-| LLVM compiler-rt builtins | `Apache-2.0 WITH LLVM-exception AND (NCSA OR MIT)` | `… AND MIT` | Legacy LLVM code is dual NCSA / MIT; Asbrun takes MIT. |
+| `memchr` 2.8.3 (crate and std copy), `byteorder` 1.5.1, `byteorder-lite` 0.1.0, `termcolor` 1.4.1, `winapi-util` 0.1.11 | `Unlicense OR MIT` | `MIT` | Dual-licensed; Netalp takes MIT. |
+| LLVM compiler-rt builtins | `Apache-2.0 WITH LLVM-exception AND (NCSA OR MIT)` | `… AND MIT` | Legacy LLVM code is dual NCSA / MIT; Netalp takes MIT. |
 
 ### Bundled third-party material
 
@@ -138,14 +138,14 @@ notice and license text are part of the crate's entry:
 | `futures-channel` 0.3.34 | Dmitry Vyukov's MPSC queue. | `BSD-2-Clause-Views` |
 
 Linux builds use X11 only. winit's Wayland backend, and with it `wayland-protocols-plasma`
-(KDE protocol files under LGPL-2.1), stays out of the build: Asbrun's own winit dependency has
+(KDE protocol files under LGPL-2.1), stays out of the build: Netalp's own winit dependency has
 no Wayland feature, and `blitz-shell` 0.2.3 is used from [`vendor/blitz-shell`](vendor/README.md),
 a copy of the crates.io release whose only change is that its winit dependency no longer enables
 Wayland. On Wayland desktops the app runs through XWayland.
 
 ### Native code
 
-With Asbrun's enabled features, the audit found no third-party C, C++, Objective-C or assembly
+With Netalp's enabled features, the audit found no third-party C, C++, Objective-C or assembly
 source compiled into the binaries. All 48 build scripts were read, and the findings for each are
 recorded in `NATIVE_REVIEW`. Most only set `cfg` flags or generate Rust code (Stylo's property
 code from its Mako templates, the atom tables, Vello's WGSL shaders). In summary:
@@ -180,18 +180,18 @@ in `licenses/rust/` are audited again.
 
 ## Code adapted from other projects
 
-| Component | What Asbrun uses | License |
+| Component | What Netalp uses | License |
 |---|---|---|
 | [`@cloudflare/speedtest`](https://github.com/cloudflare/speedtest) 1.17.0 (commit `564a2c1`) | [`src/speedtest.rs`](src/speedtest.rs) ports its measurement sequence, timing rules, percentile, jitter and loaded-latency calculations and its streaming / gaming / video call ratings to Rust. No JavaScript is included. Copyright (c) 2023 Cloudflare. | `MIT` ([text](licenses/cloudflare-speedtest/1.17.0/LICENSE)) |
 
-The speed test sends its requests through the operating system's own `curl`, which Asbrun runs
+The speed test sends its requests through the operating system's own `curl`, which Netalp runs
 but does not ship.
 
 ## Fonts
 
-Asbrun ships no fonts of its own except the small "Mozilla Bullet" list-marker font inside
+Netalp ships no fonts of its own except the small "Mozilla Bullet" list-marker font inside
 `blitz-dom` (see [Bundled third-party material](#bundled-third-party-material)). Text is drawn with
-the operating system's own fonts (for example Segoe UI), which are not shipped. The Asbrun logo,
+the operating system's own fonts (for example Segoe UI), which are not shipped. The Netalp logo,
 app icon, banner and screenshots were made for this project.
 
 ## System libraries, not redistributed
@@ -220,8 +220,8 @@ such a build must add those notices; see
 
 ## System tools and fonts
 
-Asbrun also uses each operating system's own libraries, tools and fonts at runtime. They are part
-of the operating system, are **not redistributed** with Asbrun and are not covered by these
+Netalp also uses each operating system's own libraries, tools and fonts at runtime. They are part
+of the operating system, are **not redistributed** with Netalp and are not covered by these
 notices. Examples:
 
 - **Windows:** the Segoe UI and Consolas fonts, the Win32 system DLLs (such as `wlanapi.dll`) and
@@ -241,12 +241,12 @@ fails if any appears.
 The packages do contain code under the **Mozilla Public License 2.0**, a file-level copyleft
 license: Stylo (`stylo`, `stylo_atoms`, `stylo_config`, `stylo_dom`, `stylo_static_prefs`,
 `stylo_traits`), `selectors`, `cssparser`, `dtoa-short`, `app_units`, `to_shmem`, `uluru`, and the
-style sheet and font in `blitz-dom`. Asbrun uses these files **unmodified**. MPL-2.0 applies only to
-those files, not to Asbrun's own code, which stays under the MIT License. As MPL-2.0 requires, the
+style sheet and font in `blitz-dom`. Netalp uses these files **unmodified**. MPL-2.0 applies only to
+those files, not to Netalp's own code, which stays under the MIT License. As MPL-2.0 requires, the
 notices include the license text and say, for each of these components, where its Source Code Form
 is available: the exact release on crates.io, matching the checksum in `Cargo.lock`.
 
-`stylo_taffy` offers MPL-2.0 as one alternative; Asbrun uses it under MIT.
+`stylo_taffy` offers MPL-2.0 as one alternative; Netalp uses it under MIT.
 
 ## Items under manual review
 
@@ -277,31 +277,33 @@ Known gaps:
   release's own `Cargo.lock` were attached to the release pages afterwards.
 - **0.2.0 to 0.5.0, Linux:** the builds contain LGPL-2.1 protocol bindings from
   `wayland-protocols-plasma`. The release notes and attached notices say so.
-- **0.2.0 and 0.3.0:** published before Asbrun adopted the MIT License, so they have no `LICENSE`
+- **0.2.0 and 0.3.0:** published before Netalp adopted the MIT License, so they have no `LICENSE`
   file.
 
 Releases from 0.7.0 on ship the complete notices described on this page. Please use the latest release.
 
 ## Verifying downloads
 
-Every release has a `asbrun-<version>-SHA256SUMS.txt` file (`netfix-…` before 0.8.0) with the SHA-256 checksum of each
+Every release has a `netalp-<version>-SHA256SUMS.txt` file (`asbrun-…` for 0.8.0–0.11.0, `netfix-…` before 0.8.0) with the SHA-256 checksum of each
 release asset (all packages and `THIRD_PARTY_NOTICES.txt` files) in the standard `sha256sum`
 format (`<hash>  <file name>`). Download it next to the files and run:
 
 ```sh
-sha256sum -c --ignore-missing asbrun-<version>-SHA256SUMS.txt      # Linux
-shasum -a 256 -c --ignore-missing asbrun-<version>-SHA256SUMS.txt  # macOS
+sha256sum -c --ignore-missing netalp-<version>-SHA256SUMS.txt      # Linux
+shasum -a 256 -c --ignore-missing netalp-<version>-SHA256SUMS.txt  # macOS
 ```
 
 On Windows (PowerShell), compare the result with the matching line of the file:
 
 ```powershell
-(Get-FileHash .\asbrun-<version>-windows-x86_64.zip -Algorithm SHA256).Hash.ToLower()
+(Get-FileHash .\netalp-<version>-windows-x86_64.zip -Algorithm SHA256).Hash.ToLower()
 ```
 
 Builds of other commits carry a per-platform `.sha256` file in their workflow artifacts.
 
 ## Trademarks
+
+The Netalp name and logo are trademarks of NidusByte. The MIT License applies to the code; it doesn't grant any right to use the Netalp name or logo.
 
 Windows is a trademark of Microsoft Corporation. macOS is a trademark of Apple Inc. Linux® is the
 registered trademark of Linus Torvalds. Wi-Fi® is a registered trademark of the Wi-Fi Alliance.
@@ -309,5 +311,5 @@ Google Public DNS is a trademark of Google LLC. Cloudflare is a trademark of Clo
 Buy Me a Coffee is a trademark of its owner. Other product names are trademarks of their
 respective owners and are used only to describe compatibility.
 
-Asbrun is an independent project and is not affiliated with, endorsed or sponsored by Microsoft,
+Netalp is an independent project and is not affiliated with, endorsed or sponsored by Microsoft,
 Apple, Google, Cisco or the Wi-Fi Alliance.

@@ -1,15 +1,15 @@
-//! The hosts file (Configure › Hosts file, `asbrun hosts`).
+//! The hosts file (Configure › Hosts file, `netalp hosts`).
 //!
 //! Edits keep the file as it is except for the lines the user changed:
-//! comments, blank lines and lines Asbrun doesn't recognise are written back
+//! comments, blank lines and lines Netalp doesn't recognise are written back
 //! byte for byte, and the original line ending style and byte order mark are
 //! kept. That holds for files that aren't UTF-8 too (a comment in an old code
 //! page): bytes that aren't UTF-8 are carried through as private-use
 //! characters ([`decode`]) and turned back into the same bytes on save. An entry the
-//! user turns off is commented out with an `#asbrun-off ` prefix, so it can
+//! user turns off is commented out with an `#netalp-off ` prefix, so it can
 //! be turned on again; ordinary comments are never treated as entries.
 //!
-//! Saving copies the original file once (`hosts.asbrun-original`, next to
+//! Saving copies the original file once (`hosts.netalp-original`, next to
 //! it), writes a temporary file in the same folder and renames it over the
 //! hosts file, so an interrupted write can't leave a half-written file.
 
@@ -17,8 +17,8 @@ use anyhow::{bail, Context, Result};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
-/// Prefix of an entry Asbrun turned off.
-pub const OFF: &str = "#asbrun-off ";
+/// Prefix of an entry Netalp turned off.
+pub const OFF: &str = "#netalp-off ";
 
 /// The system hosts file.
 pub fn path() -> PathBuf {
@@ -30,9 +30,9 @@ pub fn path() -> PathBuf {
     }
 }
 
-/// Where the original file is copied before Asbrun's first save.
+/// Where the original file is copied before Netalp's first save.
 pub fn backup_path(hosts: &Path) -> PathBuf {
-    hosts.with_file_name("hosts.asbrun-original")
+    hosts.with_file_name("hosts.netalp-original")
 }
 
 /// One line of the file.
@@ -336,7 +336,7 @@ pub fn save(path: &Path, content: &str) -> Result<()> {
     write_atomic(path, &encode(content))
 }
 
-/// Puts the copy saved before Asbrun's first change back.
+/// Puts the copy saved before Netalp's first change back.
 pub fn restore_original(path: &Path) -> Result<()> {
     let backup = backup_path(path);
     let bytes = std::fs::read(&backup).with_context(|| crate::ts("No original copy has been saved yet.", "Henüz özgün dosyanın kopyası kaydedilmedi."))?;
@@ -344,7 +344,7 @@ pub fn restore_original(path: &Path) -> Result<()> {
 }
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
-    let tmp = path.with_file_name("hosts.asbrun-tmp");
+    let tmp = path.with_file_name("hosts.netalp-tmp");
     std::fs::write(&tmp, bytes).with_context(|| t!("Couldn't write {}", "{} yazılamadı", tmp.display()))?;
     #[cfg(unix)]
     if let Ok(meta) = std::fs::metadata(path) {
@@ -365,7 +365,7 @@ pub fn demo() -> Hosts {
     Hosts::parse(
         "# Copyright (c) 1993-2009 Microsoft Corp.\r\n#\r\n# This is a sample HOSTS file used by Microsoft TCP/IP for Windows.\r\n#\r\n\
 127.0.0.1\tlocalhost\r\n::1\tlocalhost\r\n\r\n\
-0.0.0.0\tads.example.com\r\n192.168.1.50\tdev.myapp.test\r\n#asbrun-off 10.0.0.12\told.intranet.local\r\n0.0.0.0\ttracker.example.net\r\n",
+0.0.0.0\tads.example.com\r\n192.168.1.50\tdev.myapp.test\r\n#netalp-off 10.0.0.12\told.intranet.local\r\n0.0.0.0\ttracker.example.net\r\n",
     )
 }
 
@@ -426,7 +426,7 @@ mod tests {
         let (ads, _) = h.entries()[1];
         h.set_enabled(ads, false).unwrap();
         let out = h.render();
-        assert!(out.contains("#asbrun-off 0.0.0.0\tads.example.com\t# added by me\r\n"));
+        assert!(out.contains("#netalp-off 0.0.0.0\tads.example.com\t# added by me\r\n"));
         assert!(out.starts_with("# Copyright (c) 1993-2009 Microsoft Corp.\r\n#\r\n#      102.54.94.97"));
         // Off survives a save/load cycle and can be turned on again.
         let mut again = Hosts::parse(&out);
@@ -453,7 +453,7 @@ mod tests {
 
     #[test]
     fn save_and_restore_on_a_copy() {
-        let dir = std::env::temp_dir().join(format!("asbrun-hosts-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("netalp-hosts-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("hosts");
         std::fs::write(&file, WIN).unwrap();
@@ -463,7 +463,7 @@ mod tests {
         save(&file, &h.render()).unwrap();
         assert!(std::fs::read_to_string(&file).unwrap().contains("tracker.example.net"));
         assert_eq!(std::fs::read_to_string(backup_path(&file)).unwrap(), WIN);
-        assert!(!dir.join("hosts.asbrun-tmp").exists());
+        assert!(!dir.join("hosts.netalp-tmp").exists());
 
         // A second save doesn't overwrite the original copy.
         save(&file, "127.0.0.1 localhost\r\n").unwrap();
@@ -491,7 +491,7 @@ mod tests {
         h.set_enabled(i, false).unwrap();
         let out = encode(&h.render());
         assert!(out.starts_with(b"\xef\xbb\xbf# T\xfcrk\xe7e notlar\r\n127.0.0.1 localhost # "));
-        assert!(out.ends_with(b"#asbrun-off 10.0.0.6\tprinter.home\t# \xfe\r\n0.0.0.0\tads.example.com\r\n"), "{}", String::from_utf8_lossy(&out));
+        assert!(out.ends_with(b"#netalp-off 10.0.0.6\tprinter.home\t# \xfe\r\n0.0.0.0\tads.example.com\r\n"), "{}", String::from_utf8_lossy(&out));
         assert!(out.windows(4).any(|w| w == "\u{10FF41}".as_bytes()));
     }
 
@@ -504,7 +504,7 @@ mod tests {
         assert_eq!(h.set_enabled_name("ADS.example.com.", false).unwrap(), 1);
         assert_eq!(h.set_enabled_name("ads.example.com", false).unwrap(), 0);
         assert_eq!(h.remove_name("nas").unwrap(), 1);
-        assert_eq!(h.render(), "127.0.0.1 localhost\n10.0.0.5\tnas.home\n#asbrun-off 0.0.0.0\tads.example.com\n");
+        assert_eq!(h.render(), "127.0.0.1 localhost\n10.0.0.5\tnas.home\n#netalp-off 0.0.0.0\tads.example.com\n");
         assert_eq!(h.set_enabled_name("ads.example.com", true).unwrap(), 1);
         assert_eq!(h.remove_name("ads.example.com").unwrap(), 1);
         assert_eq!(h.render(), "127.0.0.1 localhost\n10.0.0.5\tnas.home\n");

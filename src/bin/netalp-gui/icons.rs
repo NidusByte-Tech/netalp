@@ -58,8 +58,6 @@ pub fn Icon(name: &'static str, color: String, #[props(default = 18)] size: u32,
 pub fn Glyph(name: &'static str, color: String) -> Element {
     let d = match name {
         "min" => "M0 5.5h10",
-        "max" => "M.5 .5h9v9h-9z",
-        "restore" => "M2.5 2.5V.5h7v7h-2M.5 2.5h7v7h-7z",
         _ => "M0 0l10 10M10 0 0 10",
     };
     rsx! {
@@ -69,17 +67,26 @@ pub fn Glyph(name: &'static str, color: String) -> Element {
     }
 }
 
-/// The Asbrun mark in ink: three nested arches (Ásbrú, the bridge, drawn as
-/// signal waves) on a rounded square.
+/// The Netalp emblem (Network Guardian). The brand guide allows it from
+/// 48 px up; smaller places use the [`Wordmark`].
 #[component]
-pub fn Logo(size: u32, ink: String, paper: String) -> Element {
-    let s = size.to_string();
+pub fn Emblem(size: u32, ink: String) -> Element {
+    let s = size.max(48).to_string();
     rsx! {
-        svg { width: "{s}", height: "{s}", view_box: "0 0 256 256",
-            rect { x: "8", y: "8", width: "240", height: "240", rx: "60", fill: "{ink}" }
-            for d in ["M44 184a84 84 0 0 1 168 0", "M76 184a52 52 0 0 1 104 0", "M108 184a20 20 0 0 1 40 0"] {
-                path { d: "{d}", fill: "none", stroke: "{paper}", stroke_width: "18", stroke_linecap: "round" }
-            }
+        svg { width: "{s}", height: "{s}", view_box: crate::brand::EMBLEM_VIEW, role: "img", "aria-label": "Netalp",
+            path { d: crate::brand::EMBLEM, fill: "{ink}", fill_rule: "evenodd" }
+        }
+    }
+}
+
+/// The "Netalp" wordmark, `height` px tall.
+#[component]
+pub fn Wordmark(height: u32, ink: String) -> Element {
+    let w = (height as f32 * crate::brand::WORDMARK_RATIO).round().to_string();
+    let h = height.to_string();
+    rsx! {
+        svg { width: "{w}", height: "{h}", view_box: crate::brand::WORDMARK_VIEW, role: "img", "aria-label": "Netalp",
+            path { d: crate::brand::WORDMARK, fill: "{ink}", fill_rule: "evenodd" }
         }
     }
 }
