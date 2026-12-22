@@ -2593,7 +2593,7 @@ dependencies = [
 
 [[package]]
 name = "netalp"
-version = "0.12.0"
+version = "0.17.0"
 dependencies = [
  "anyhow",
  "anyrender_vello",

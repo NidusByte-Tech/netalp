@@ -55,7 +55,7 @@ manage the system proxy and find the clearest Wi-Fi channel for your router.
 | 🏠 **Local devices** | The devices your computer has seen on your network, with names from your router or your own, and private-MAC hints. No network scan. |
 | 📝 **Hosts file** | Add, turn off or remove hosts entries, with an original copy saved first. Comments and unknown lines are kept exactly as they are. |
 | 🧩 **Adapters** | Every network adapter with its status, speed, MAC address, MTU, IPv4/IPv6 addresses, gateway, DHCP lease and DNS servers. |
-| 📡 **Overview** | DNS, proxy and adapters at a glance, with the quick actions one click away. |
+| 📡 **Dashboard** | The path from your computer to the internet, eight health checks, live traffic, your last speed test and quick actions on one screen. Ctrl+K searches every page. |
 | 📋 **Activity log** | The full output of every system command, ready to copy. |
 | 🌍 **English & Türkçe** | English by default. Switch the language under **Settings** and Netalp remembers your choice. |
 | 🖥️ **Native** | A single executable with no runtime to install, drawn on the GPU. Light, dark or system theme, chosen under **Settings**, with your system's fonts. |
@@ -66,11 +66,11 @@ manage the system proxy and find the clearest Wi-Fi channel for your router.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/overview.png" alt="Overview page"></td>
+    <td width="50%"><img src="docs/screenshots/overview.png" alt="Dashboard"></td>
     <td width="50%"><img src="docs/screenshots/speed.png" alt="Speed test results"></td>
   </tr>
   <tr>
-    <td align="center"><b>Overview</b>: status, smart repair and quick actions</td>
+    <td align="center"><b>Dashboard</b>: connection path, health checks and quick actions</td>
     <td align="center"><b>Speed test</b>: download, upload, latency and ratings</td>
   </tr>
   <tr>
@@ -98,11 +98,11 @@ manage the system proxy and find the clearest Wi-Fi channel for your router.
     <td align="center"><b>Privacy check</b>, light theme in Turkish</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/settings.png" alt="Settings page"></td>
+    <td width="50%"><img src="docs/screenshots/devices.png" alt="Local devices page"></td>
     <td width="50%"><img src="docs/screenshots/about.png" alt="About and licenses page"></td>
   </tr>
   <tr>
-    <td align="center"><b>Settings</b>: theme, language and data</td>
+    <td align="center"><b>Local devices</b>: with names you give them</td>
     <td align="center"><b>About</b>: version, privacy and open source components</td>
   </tr>
 </table>

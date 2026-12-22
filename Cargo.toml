@@ -1,6 +1,6 @@
 [package]
 name = "netalp"
-version = "0.12.0"
+version = "0.17.0"
 edition = "2021"
 description = "Netalp, a cross-platform network management utility: flush DNS, renew IP, switch DNS, manage the proxy and find the clearest Wi-Fi channel"
 license = "GPL-3.0-only"

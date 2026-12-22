@@ -271,7 +271,7 @@ fn Wifi() -> Element {
             sub: ts("Find the clearest channel for your router.", "Modeminiz için en boş kanalı bulun.").to_string(),
             Seg { items: tabs, on: tab(), onpick: move |i| tab.set(i) }
             if let Some(at) = at {
-                span { class: "note", {t!("Scanned {at}", "Tarandı {at}")} }
+                span { class: "note", style: "margin-left:10px", {t!("Scanned {at}", "Tarandı {at}")} }
             }
             button { class: btn("btn", scanning), onclick: move |_| ui.scan_wifi(),
                 Icon { name: "refresh", color: p.text.to_string(), size: 15, weight: 2.0 }
