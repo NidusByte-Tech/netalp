@@ -259,7 +259,7 @@ pub fn speeds_report(store: &Store) -> String {
         "wifi" => "Wi-Fi",
         _ => crate::ts("Other", "Diğer"),
     };
-    let dash = || "—".to_string();
+    let dash = || "-".to_string();
     let mut out = format!("{}\n", crate::ts("Last 30 days", "Son 30 gün"));
     for link in ["ethernet", "wifi", "other"] {
         if let Some((n, d, u, l)) = speed_average(&v, link) {

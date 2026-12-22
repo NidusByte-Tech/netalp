@@ -37,9 +37,18 @@ use std::sync::OnceLock;
 /// Netalp's own license text (the repository's LICENSE file).
 pub const APP_LICENSE_TEXT: &str = include_str!("../LICENSE");
 /// SPDX identifier of Netalp's own license.
-pub const APP_LICENSE: &str = "MIT";
-/// Source code and issue tracker.
+pub const APP_LICENSE: &str = "GPL-3.0-only";
+/// Netalp's copyright and license notice (the repository's COPYRIGHT file).
+pub const APP_NOTICE: &str = include_str!("../COPYRIGHT");
+
+/// "2026 Berk Semerci", from the notice.
+pub fn app_copyright() -> &'static str {
+    APP_NOTICE.lines().find_map(|l| l.strip_prefix("Copyright (C) ")).unwrap_or_default()
+}
+/// Source code.
 pub const REPOSITORY_URL: &str = "https://github.com/berksemerci/netalp";
+/// Where people report problems.
+pub const ISSUES_URL: &str = "https://github.com/berksemerci/netalp/issues";
 /// Privacy policy (PRIVACY.md in the repository).
 pub const PRIVACY_URL: &str = "https://github.com/berksemerci/netalp/blob/main/PRIVACY.md";
 /// Third-party notices and license texts in the repository.
@@ -226,10 +235,11 @@ pub fn notices_text() -> String {
     let comps = components();
     let mut out = String::new();
     out.push_str(&format!(
-        "Netalp {} — {}\n{}\n\n{}\n",
+        "Netalp {} · {}\n{}\n\n{}\n\n{}\n",
         env!("CARGO_PKG_VERSION"),
         REPOSITORY_URL,
         "=".repeat(78),
+        APP_NOTICE.trim_end(),
         APP_LICENSE_TEXT.trim_end()
     ));
     out.push_str(&format!(
@@ -241,7 +251,7 @@ pub fn notices_text() -> String {
         "=".repeat(78)
     ));
     for c in comps {
-        out.push_str(&format!("\n{} {} — {}\n", c.name, c.version, c.license));
+        out.push_str(&format!("\n{} {} · {}\n", c.name, c.version, c.license));
         if !c.used_under.is_empty() && c.used_under != c.license {
             out.push_str(&format!("Used under: {}\n", c.used_under));
         }
@@ -280,8 +290,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn app_license_is_mit() {
-        assert!(APP_LICENSE_TEXT.starts_with("MIT License"));
+    fn app_license_is_gpl3() {
+        assert!(APP_LICENSE_TEXT.trim_start().starts_with("GNU GENERAL PUBLIC LICENSE"));
+        assert!(APP_LICENSE_TEXT.contains("Version 3, 29 June 2007"));
+        assert_eq!(APP_LICENSE, env!("CARGO_PKG_LICENSE"));
+        assert_eq!(app_copyright(), "2026 Berk Semerci");
     }
 
     #[test]

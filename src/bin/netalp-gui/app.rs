@@ -1,4 +1,4 @@
-//! App state, the window shell (title bar, sidebar, page area) and the
+//! App state, the window shell (title bar with navigation, section tabs, page area) and the
 //! background job runner shared by all pages.
 
 use netalp::history::Kind as HistKind;
@@ -14,6 +14,9 @@ use netalp::adapters::Adapter;
 use netalp::wifi::WifiScan;
 use netalp::{i18n, t, ts, Action, Lang};
 use crate::ui::*;
+// State-level work outlives the page that started it: with the plain `spawn`,
+// leaving the page would cancel the task and leave the app busy for good.
+use dioxus_core::spawn_forever as spawn;
 use std::time::Duration;
 
 // ------------------------------------------------------------------ pages
@@ -48,7 +51,7 @@ pub enum Page {
 impl Page {
     pub fn title(self) -> &'static str {
         match self {
-            Page::Overview => ts("Overview", "Genel bakış"),
+            Page::Overview => ts("Dashboard", "Pano"),
             Page::Smart => ts("Smart repair", "Akıllı onarım"),
             Page::Report => ts("Network report", "Ağ raporu"),
             Page::Speed => ts("Speed test", "Hız testi"),
@@ -105,23 +108,21 @@ impl Page {
     }
 }
 
-/// Sidebar groups: icon, English and Turkish label, pages. A group with one
-/// page is a plain link; the others expand while one of their pages is open.
+/// Sections in the title bar: English and Turkish label, pages. The pages of
+/// an open section are shown as tabs.
 pub struct Group {
-    pub icon: &'static str,
     pub en: &'static str,
     pub tr: &'static str,
     pub pages: &'static [Page],
 }
 
 pub const GROUPS: [Group; 6] = [
-    Group { icon: "home", en: "Overview", tr: "Genel bakış", pages: &[Page::Overview] },
-    Group { icon: "wrench", en: "Repair", tr: "Onarım", pages: &[Page::Smart, Page::Report] },
-    Group { icon: "gauge", en: "Tests", tr: "Testler", pages: &[Page::Speed, Page::Ping, Page::Bench, Page::Privacy] },
-    Group { icon: "pulse", en: "Monitor", tr: "İzleme", pages: &[Page::Live, Page::Apps, Page::Usage, Page::History] },
-    Group { icon: "wifi", en: "Networks", tr: "Ağlar", pages: &[Page::Wifi, Page::Ethernet, Page::Devices] },
+    Group { en: "Dashboard", tr: "Pano", pages: &[Page::Overview] },
+    Group { en: "Repair", tr: "Onarım", pages: &[Page::Smart, Page::Report] },
+    Group { en: "Tests", tr: "Testler", pages: &[Page::Speed, Page::Ping, Page::Bench, Page::Privacy] },
+    Group { en: "Monitor", tr: "İzleme", pages: &[Page::Live, Page::Apps, Page::Usage, Page::History] },
+    Group { en: "Networks", tr: "Ağlar", pages: &[Page::Wifi, Page::Ethernet, Page::Devices] },
     Group {
-        icon: "sliders",
         en: "Configure",
         tr: "Yapılandırma",
         pages: &[Page::Adapters, Page::Dns, Page::Proxy, Page::Hosts, Page::Firewall, Page::Profiles],
@@ -213,15 +214,25 @@ pub struct Pal {
     pub muted: &'static str,
     pub faint: &'static str,
     pub panel: &'static str,
+    pub line: &'static str,
+    /// Accent for lines and links.
+    pub hl: &'static str,
+    /// Text and icons on an accent fill.
+    pub on_hl: &'static str,
+    pub ok: &'static str,
+    pub warn: &'static str,
+    pub bad: &'static str,
 }
 
-const LIGHT: Pal = Pal { text: "#072043", muted: "#3F5270", faint: "#55667F", panel: "#EDF1F7" };
-const DARK: Pal = Pal { text: "#EDF1F7", muted: "#AEB9C9", faint: "#8F9BAD", panel: "#111A27" };
+const LIGHT: Pal = Pal { text: "#072043", muted: "#3F5270", faint: "#55667F", panel: "#F6F8FB", line: "#CBD4E0", hl: "#1F66DB", on_hl: "#FFFFFF", ok: "#11875A", warn: "#A86A00", bad: "#C73545" };
+const DARK: Pal = Pal { text: "#EDF1F7", muted: "#AEB9C9", faint: "#8F9BAD", panel: "#111A27", line: "#26344A", hl: "#3D8BFF", on_hl: "#FFFFFF", ok: "#3FCF8E", warn: "#F2B84B", bad: "#F0616D" };
 
 /// Shared app state. Every field is a signal, so the struct is `Copy`.
 #[derive(Clone, Copy)]
 pub struct Ui {
     pub page: Signal<Page>,
+    /// The page search is open.
+    pub search: Signal<bool>,
     pub theme: Signal<ThemeChoice>,
     pub lang: Signal<Lang>,
     pub dark: Signal<bool>,
@@ -234,6 +245,8 @@ pub struct Ui {
     /// Saved original settings.
     pub backup: Signal<Option<NetworkBackup>>,
     pub checks: Signal<Option<Vec<Check>>>,
+    /// The way to the internet, measured with the last checks.
+    pub path: Signal<Option<netalp::diagnose::Path>>,
     pub checking: Signal<bool>,
     pub checked_at: Signal<Option<String>>,
     pub report: Signal<Option<Result<String, String>>>,
@@ -416,18 +429,19 @@ impl Ui {
         spawn(async move {
             let got = worker::blocking(|| {
                 let current = if screenshot_mode() { Ok(sample_settings()) } else { backup::capture().map_err(|e| format!("{e:#}")) };
-                let checks = if screenshot_mode() { sample_checks() } else { netalp::diagnose::run(current.as_ref().ok()) };
-                (current, checks)
+                let (checks, path) = if screenshot_mode() { (sample_checks(), sample_path()) } else { netalp::diagnose::run_full(current.as_ref().ok()) };
+                (current, checks, path)
             })
             .await;
             self.checking.set(false);
             match got {
-                Ok((current, checks)) => {
+                Ok((current, checks, path)) => {
                     let problems = checks.iter().filter(|c| c.state == netalp::diagnose::State::Problem).count();
-                    let detail = checks.iter().map(|c| format!("{:?}  {} — {}", c.state, c.title, c.detail)).collect::<Vec<_>>().join("\n");
+                    let detail = checks.iter().map(|c| format!("{:?}  {}: {}", c.state, c.title, c.detail)).collect::<Vec<_>>().join("\n");
                     self.push_log(HistKind::Test, t!("Smart repair checks: {problems} problems", "Akıllı onarım kontrolleri: {problems} sorun"), true, detail);
                     self.current.set(Some(current));
                     self.checks.set(Some(checks));
+                    self.path.set(Some(path));
                     self.checked_at.set(Some(now()));
                 }
                 Err(e) => self.push_log(HistKind::Test, ts("Smart repair checks", "Akıllı onarım kontrolleri").into(), false, e),
@@ -818,6 +832,21 @@ impl Ui {
         });
     }
 
+    /// Saves the user's name for a device (None: back to the router's name)
+    /// and shows it. True if that worked.
+    pub fn name_device(mut self, mac: &str, name: Option<String>) -> bool {
+        if !screenshot_mode() {
+            if let Err(e) = netalp::devices::set_name(mac, name.as_deref()) {
+                self.notify(false, format!("{e:#}"));
+                return false;
+            }
+        }
+        if let Some(Ok(lan)) = self.devices.write().as_mut() {
+            lan.apply_name(mac, name.as_deref());
+        }
+        true
+    }
+
     /// Reads the wired adapters (read-only). A new read drops the last watch.
     pub fn load_ethernet(mut self) {
         if *self.ethernet_loading.peek() || *self.ethernet_watching.peek() {
@@ -1008,10 +1037,16 @@ fn sample_settings() -> NetworkBackup {
     }
 }
 
+fn sample_path() -> netalp::diagnose::Path {
+    netalp::diagnose::Path { adapter: Some("Wi-Fi".into()), router: Some(1.8), provider: Some(8.9), internet: Some(14.2), online: true }
+}
+
 fn sample_checks() -> Vec<Check> {
     use netalp::diagnose::State;
     let c = |title: &str, state, detail: String, fix| Check { title: title.into(), detail, state, fix };
     vec![
+        c(ts("Adapter", "Bağdaştırıcı"), State::Ok, ts("Connected through Wi-Fi", "Wi-Fi üzerinden bağlı").into(), None),
+        c(ts("Router", "Modem"), State::Ok, ts("Answers in 1.8 ms", "1.8 ms içinde yanıt veriyor").into(), None),
         c(ts("Internet", "İnternet"), State::Ok, t!("Reachable · 14 ms to 1.1.1.1", "Erişilebilir · 14 ms (1.1.1.1)"), None),
         c(
             ts("DNS lookups", "DNS sorguları"),
@@ -1022,6 +1057,7 @@ fn sample_checks() -> Vec<Check> {
         c(ts("Websites", "Web siteleri"), State::Ok, t!("example.com answers in 22 ms", "example.com 22 ms'de yanıt veriyor"), None),
         c("Proxy", State::Ok, ts("Off", "Kapalı").into(), None),
         c(ts("DNS settings", "DNS ayarları"), State::Ok, "Google DNS".into(), None),
+        c(ts("Firewall", "Güvenlik duvarı"), State::Ok, ts("Windows Firewall is on", "Windows Firewall açık").into(), None),
     ]
 }
 
@@ -1046,6 +1082,7 @@ pub fn root() -> Element {
         }
         Ui {
             page: Signal::new(page),
+            search: Signal::new(dev_flag("NETALP_DEV_SEARCH")),
             theme: Signal::new(theme),
             lang: Signal::new(i18n::lang()),
             dark: Signal::new(resolve_dark(theme, ctl.system_dark())),
@@ -1055,6 +1092,7 @@ pub fn root() -> Element {
             current: Signal::new(None),
             backup: Signal::new(None),
             checks: Signal::new(None),
+            path: Signal::new(None),
             checking: Signal::new(false),
             checked_at: Signal::new(None),
             report: Signal::new(None),
@@ -1083,23 +1121,56 @@ pub fn root() -> Element {
             toast_seq: Signal::new(0),
         }
     });
-    use_hook(move || ui.refresh_current());
+    use_hook(move || {
+        ui.refresh_current();
+        // Debug builds: NETALP_DEV_TOUR=1 (or a list of page keys) shows the
+        // pages one after another, so one run is enough for all screenshots.
+        if let Some(tour) = dev_var("NETALP_DEV_TOUR").filter(|_| screenshot_mode()) {
+            const ALL: [&str; 23] = [
+                "overview", "smart", "report", "speed", "ping", "bench", "privacy", "live", "apps", "usage", "history", "wifi", "ethernet",
+                "devices", "adapters", "dns", "proxy", "hosts", "firewall", "profiles", "activity", "settings", "about",
+            ];
+            spawn(async move {
+                let list: Vec<&str> = if tour == "1" { ALL.to_vec() } else { tour.split(',').collect() };
+                for page in list.into_iter().filter_map(Page::from_key) {
+                    ui.go(page);
+                    worker::sleep(Duration::from_millis(2200)).await;
+                }
+                let mut search = ui.search;
+                search.set(true);
+            });
+        }
+        if dev_flag("NETALP_DEV_CHECK") {
+            ui.run_checks();
+        }
+        let mut search = ui.search;
+        spawn(async move {
+            loop {
+                crate::shell::search_key().await;
+                let open = *search.peek();
+                search.set(!open);
+            }
+        });
+    });
 
     let dark = (ui.dark)();
     let _ = ui.lang.read();
     let page = (ui.page)();
-    ctl.set_title(&format!("Netalp — {}", page.title()));
+    ctl.set_title(&format!("Netalp · {}", page.title()));
 
     rsx! {
         style { {CSS} }
         div { class: if dark { "app dark" } else { "app" },
             TitleBar {}
             div { class: "body",
-                Sidebar {}
-                div { class: "main",
+                SectionTabs {}
+                div { class: if matches!(page, Page::Overview | Page::About) { "main dash" } else { "main" },
                     {pages::page(page)}
-                    ToastView {}
                 }
+            }
+            ToastView {}
+            if (ui.search)() {
+                Search {}
             }
         }
     }
@@ -1111,17 +1182,44 @@ fn TitleBar() -> Element {
     let ctl = use_context::<WindowCtl>();
     let p = ui.pal();
     let page = (ui.page)();
+    let tr = i18n::is_tr();
+    let busy = ui.busy.read().clone();
+    let status = match (busy, (ui.checking)()) {
+        (Some(b), _) => Some(b),
+        (None, true) => Some(ts("Checking…", "Kontrol ediliyor…").to_string()),
+        _ if !netalp::elevate::is_elevated() && !screenshot_mode() => Some(ts("Preview", "Önizleme").to_string()),
+        _ => None,
+    };
     let tools = [
         (Page::Activity, "clock"),
         (Page::Settings, "gear"),
         (Page::About, "info"),
     ];
-    let (c1, c3) = (ctl.clone(), ctl.clone());
+    let (c1, c2, c3) = (ctl.clone(), ctl.clone(), ctl.clone());
+    let mut search = ui.search;
     rsx! {
         div { class: "titlebar",
-            div { class: "drag", onmousedown: move |_| ctl.drag(),
-                Wordmark { height: 14, ink: p.text.to_string() }
-                span { class: "where", "· {page.title()}" }
+            div { class: "logo", onmousedown: move |_| ctl.drag(),
+                Wordmark { height: 16, ink: p.text.to_string() }
+            }
+            for g in GROUPS.iter() {
+                button {
+                    key: "{g.en}",
+                    class: if g.pages.contains(&page) { "nav on" } else { "nav" },
+                    onclick: move |_| ui.go(g.pages[0]),
+                    if tr { "{g.tr}" } else { "{g.en}" }
+                }
+            }
+            div { class: "drag", onmousedown: move |_| c2.drag(),
+                if let Some(s) = status {
+                    span { class: "dot busy" }
+                    span { class: "ell", "{s}" }
+                }
+            }
+            button { class: "find", aria_label: ts("Search pages", "Sayfalarda ara"), onclick: move |_| search.set(true),
+                Icon { name: "search", color: p.faint.to_string(), size: 14, weight: 2.0 }
+                span { style: "flex:1;text-align:left", {ts("Search", "Ara")} }
+                span { class: "kbd", if cfg!(target_os = "macos") { "Cmd K" } else { "Ctrl K" } }
             }
             div { class: "tools",
                 for (target, icon) in tools {
@@ -1144,59 +1242,121 @@ fn TitleBar() -> Element {
     }
 }
 
+/// The pages of the open section, as tabs. Nothing for single pages.
 #[component]
-fn Sidebar() -> Element {
+fn SectionTabs() -> Element {
     let ui = use_ui();
-    let p = ui.pal();
     let page = (ui.page)();
-    let busy = ui.busy.read().clone();
-    let checking = (ui.checking)();
-    let tr = i18n::is_tr();
-    let status = match (&busy, checking) {
-        (Some(b), _) => b.clone(),
-        (None, true) => ts("Checking…", "Kontrol ediliyor…").to_string(),
-        _ => ts("Ready", "Hazır").to_string(),
+    let Some(g) = GROUPS.iter().find(|g| g.pages.contains(&page) && g.pages.len() > 1) else {
+        return rsx! {};
     };
-    let admin = if netalp::elevate::is_elevated() || screenshot_mode() { ts("Administrator", "Yönetici") } else { ts("Preview", "Önizleme") };
     rsx! {
-        div { class: "side",
-            for g in GROUPS.iter() {
-                {
-                    let open = g.pages.contains(&page);
-                    let label = if tr { g.tr } else { g.en };
-                    let first = g.pages[0];
-                    let single = g.pages.len() == 1;
-                    let color = if open { p.text } else { p.muted };
-                    let chev = if open { "down" } else { "chev" };
-                    rsx! {
-                        button {
-                            key: "{g.en}",
-                            class: if single && open { "nav on" } else if open { "nav open" } else { "nav" },
-                            onclick: move |_| ui.go(first),
-                            Icon { name: g.icon, color: color.to_string(), size: 17 }
-                            span { class: "grow", "{label}" }
-                            if !single {
-                                Icon { name: chev, color: p.faint.to_string(), size: 14, weight: 2.0 }
-                            }
-                        }
-                        if open && !single {
-                            for sub in g.pages.iter().copied() {
-                                button {
-                                    key: "{sub:?}",
-                                    class: if sub == page { "nav sub on" } else { "nav sub" },
-                                    onclick: move |_| ui.go(sub),
-                                    "{sub.title()}"
-                                }
-                            }
-                        }
-                    }
+        div { class: "tabs", role: "tablist",
+            for sub in g.pages.iter().copied() {
+                button {
+                    key: "{sub:?}",
+                    role: "tab",
+                    class: if sub == page { "tab on" } else { "tab" },
+                    onclick: move |_| ui.go(sub),
+                    span { "{sub.title()}" }
+                    span { class: "bar" }
                 }
             }
-            div { style: "flex:1" }
-            div { class: "sidefoot",
-                span { class: if busy.is_some() || checking { "dot busy" } else { "dot" } }
-                span { style: "flex:1;white-space:nowrap;overflow:hidden", "{status}" }
-                span { "{admin}" }
+        }
+    }
+}
+
+/// Lower case for searching; Turkish letters match their plain forms, so
+/// "guvenlik" finds "Güvenlik duvarı".
+fn fold(s: &str) -> String {
+    s.chars()
+        .flat_map(char::to_lowercase)
+        .filter(|c| *c != '\u{307}')
+        .map(|c| match c {
+            'ı' => 'i',
+            'ğ' => 'g',
+            'ü' => 'u',
+            'ş' => 's',
+            'ö' => 'o',
+            'ç' => 'c',
+            c => c,
+        })
+        .collect()
+}
+
+/// Section label (empty for Activity, Settings, About) and page.
+fn search_pages(query: &str) -> Vec<(&'static str, Page)> {
+    let q = fold(query.trim());
+    let tr = i18n::is_tr();
+    GROUPS
+        .iter()
+        .flat_map(|g| g.pages.iter().map(move |p| (if g.pages.len() == 1 { "" } else if tr { g.tr } else { g.en }, *p)))
+        .chain([Page::Activity, Page::Settings, Page::About].map(|p| ("", p)))
+        .filter(|(g, p)| fold(&format!("{g} {}", p.title())).contains(&q))
+        .collect()
+}
+
+#[component]
+fn Search() -> Element {
+    let ui = use_ui();
+    let p = ui.pal();
+    let mut search = ui.search;
+    let mut query = use_signal(String::new);
+    let mut sel = use_signal(|| 0usize);
+    use_hook(crate::shell::focus_search);
+    let hits: Vec<_> = search_pages(&query.read()).into_iter().take(9).collect();
+    let n = hits.len();
+    let on = sel().min(n.saturating_sub(1));
+    let picked = hits.get(on).map(|h| h.1);
+    rsx! {
+        div { class: "veil", onclick: move |_| search.set(false),
+            div { class: "palette", onclick: move |e| e.stop_propagation(),
+                div { class: "search big",
+                    Icon { name: "search", color: p.faint.to_string(), size: 17, weight: 2.0 }
+                    input {
+                        id: crate::shell::SEARCH_ID,
+                        r#type: "text",
+                        placeholder: ts("Go to a page", "Bir sayfaya git"),
+                        value: "{query}",
+                        oninput: move |e| {
+                            query.set(e.value());
+                            sel.set(0);
+                        },
+                        onkeydown: move |e| match e.key() {
+                            dioxus_html::Key::Escape => search.set(false),
+                            dioxus_html::Key::ArrowDown => {
+                                e.prevent_default();
+                                sel.set((on + 1).min(n.saturating_sub(1)));
+                            }
+                            dioxus_html::Key::ArrowUp => {
+                                e.prevent_default();
+                                sel.set(on.saturating_sub(1));
+                            }
+                            dioxus_html::Key::Enter => {
+                                if let Some(t) = picked {
+                                    search.set(false);
+                                    ui.go(t);
+                                }
+                            }
+                            _ => {}
+                        },
+                    }
+                }
+                for (i, (group, target)) in hits.into_iter().enumerate() {
+                    button {
+                        key: "{target:?}",
+                        class: if i == on { "hit on" } else { "hit" },
+                        onclick: move |_| {
+                            search.set(false);
+                            ui.go(target);
+                        },
+                        span { style: "flex:1;text-align:left", "{target.title()}" }
+                        span { class: "note", "{group}" }
+                    }
+                }
+                if n == 0 {
+                    div { class: "hit", {ts("No page matches.", "Eşleşen sayfa yok.")} }
+                }
             }
         }
     }
@@ -1280,5 +1440,18 @@ pub fn locked_root() -> Element {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn search_ignores_case_and_turkish_letters() {
+        assert_eq!(fold("Güvenlik DUVARI İzleme Işık"), "guvenlik duvari izleme isik");
+        assert!(search_pages("dns").iter().any(|h| h.1 == Page::Dns));
+        assert!(search_pages("zzz").is_empty());
+        assert_eq!(search_pages("").len(), 23);
     }
 }

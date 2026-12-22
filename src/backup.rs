@@ -54,7 +54,7 @@ pub struct NetworkBackup {
     pub format: u32,
     /// Local time the backup was taken, "YYYY-MM-DD HH:MM".
     pub created: String,
-    /// "windows" | "macos" | "linux" — a backup only restores on its own OS.
+    /// "windows" | "macos" | "linux": a backup only restores on its own OS.
     pub os: String,
     pub dns: Vec<DnsBackup>,
     pub proxy: ProxyBackup,
@@ -79,7 +79,7 @@ impl NetworkBackup {
         } else {
             crate::ts("off", "kapalı").to_string()
         };
-        t!("DNS — {dns}. Proxy — {proxy}.", "DNS — {dns}. Proxy — {proxy}.")
+        t!("DNS: {dns}. Proxy: {proxy}.", "DNS: {dns}. Proxy: {proxy}.")
     }
 }
 
@@ -134,8 +134,8 @@ pub fn ensure() -> String {
     }
     match capture().and_then(|b| save(&b).map(|_| b)) {
         Ok(b) => t!(
-            "Saved a backup of your current settings — {}",
-            "Mevcut ayarlarınız yedeklendi — {}",
+            "Saved a backup of your current settings: {}",
+            "Mevcut ayarlarınız yedeklendi: {}",
             b.summary()
         ),
         Err(e) => t!(

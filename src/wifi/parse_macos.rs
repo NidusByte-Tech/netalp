@@ -1,11 +1,11 @@
 //! Parsers for macOS Wi-Fi tool output (system_profiler / airport). Pure
 //! functions so they compile and are tested on every OS.
 //!
-//! * `system_profiler SPAirPortDataType -json` — primary source (macOS 11+).
+//! * `system_profiler SPAirPortDataType -json`: primary source (macOS 11+).
 //!   Newer releases redact SSIDs ("<redacted>") without Location permission
 //!   and may omit the signal of nearby networks.
-//! * `airport -s` / `airport -I` — legacy tool, removed in macOS 14.4.
-//! * `networksetup -listallhardwareports` / `-getairportpower` — device name
+//! * `airport -s` / `airport -I`: legacy tool, removed in macOS 14.4.
+//! * `networksetup -listallhardwareports` / `-getairportpower`: device name
 //!   and power state.
 
 use super::{band_from_channel, Band, WifiNetwork, WifiScan};

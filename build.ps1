@@ -14,7 +14,7 @@
 # Details: docs/license-audit/platforms.md (GNU/MinGW section).
 param([switch]$Debug)
 
-# Note: no $ErrorActionPreference = "Stop" — cargo writes progress to stderr,
+# Note: no $ErrorActionPreference = "Stop": cargo writes progress to stderr,
 # which Windows PowerShell 5.1 would treat as a terminating error.
 $cargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
 $mingw = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Directory -Filter "BrechtSanders.WinLibs.POSIX.MSVCRT*" -ErrorAction SilentlyContinue |

@@ -111,7 +111,10 @@ enum Cmd {
         watch: bool,
     },
     /// List devices this computer has seen on the local network (no scan)
-    Devices,
+    Devices {
+        #[command(subcommand)]
+        action: Option<DevicesCmd>,
+    },
     /// List the entries of the hosts file, or change them
     Hosts {
         #[command(subcommand)]
@@ -142,6 +145,21 @@ enum Cmd {
     About,
     /// Show Netalp's license and third-party notices
     Licenses,
+}
+
+#[derive(Subcommand)]
+enum DevicesCmd {
+    /// Give a device your own name, e.g. 192.168.1.44 "Living room TV"
+    Rename {
+        /// IP or MAC address, as `netalp devices` lists it
+        device: String,
+        name: String,
+    },
+    /// Drop the name you gave; the router's name shows again
+    Reset {
+        /// IP or MAC address, as `netalp devices` lists it
+        device: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -335,7 +353,7 @@ fn check_command(fix: bool, yes: bool) {
     use netalp::diagnose::State;
     println!("→ {}", netalp::ts("Checking the connection...", "Bağlantı kontrol ediliyor..."));
     let current = netalp::backup::capture().ok();
-    let checks = netalp::diagnose::run(current.as_ref());
+    let checks = netalp::diagnose::run_full(current.as_ref()).0;
     let mut out = String::new();
     for c in &checks {
         let mark = match c.state {
@@ -358,7 +376,7 @@ fn check_command(fix: bool, yes: bool) {
         netalp::history::Kind::Test,
         &netalp::t!("Smart repair checks: {problems} problems", "Akıllı onarım kontrolleri: {problems} sorun"),
         true,
-        &checks.iter().map(|c| format!("{:?}  {} — {}", c.state, c.title, c.detail)).collect::<Vec<_>>().join("\n"),
+        &checks.iter().map(|c| format!("{:?}  {}: {}", c.state, c.title, c.detail)).collect::<Vec<_>>().join("\n"),
     );
     let mut fixes: Vec<Action> = Vec::new();
     for c in checks.into_iter().filter(|c| c.state == State::Problem) {
@@ -399,6 +417,31 @@ fn run_action(action: Action) {
             fail(format!("{e:#}"))
         }
     }
+}
+
+/// Lists the local devices, or changes the name of one.
+fn devices_command(action: Option<DevicesCmd>) -> anyhow::Result<String> {
+    use netalp::devices as dv;
+    let (device, name) = match action {
+        None => return Ok(dv::report(&dv::scan()?)),
+        Some(DevicesCmd::Rename { device, name }) => match dv::clean_name(&name) {
+            Some(n) => (device, Some(n)),
+            None => anyhow::bail!("{}", netalp::ts("Give a name that isn't empty.", "Boş olmayan bir ad verin.")),
+        },
+        Some(DevicesCmd::Reset { device }) => (device, None),
+    };
+    // A MAC address is enough by itself: the device may be asleep.
+    let mac = match netalp::adapters::normalize_mac(&device) {
+        Some(mac) => mac,
+        None => dv::scan()?.find(&device).filter(|d| d.can_rename()).and_then(|d| d.mac.clone()).ok_or_else(|| {
+            anyhow::anyhow!(netalp::t!("No device to rename at {device}. `netalp devices` lists them.", "{device} adresinde adlandırılabilecek bir cihaz yok. `netalp devices` cihazları listeler."))
+        })?,
+    };
+    dv::set_name(&mac, name.as_deref())?;
+    Ok(match name {
+        Some(n) => netalp::t!("{mac} is now named {n}.\n", "{mac} artık {n} adıyla görünüyor.\n"),
+        None => netalp::t!("The name you gave {mac} was removed.\n", "{mac} için verdiğiniz ad kaldırıldı.\n"),
+    })
 }
 
 fn hosts_command(action: Option<HostsCmd>, yes: bool) {
@@ -889,9 +932,8 @@ fn print_out(text: &str) {
 fn about_command() {
     let v = env!("CARGO_PKG_VERSION");
     let n = third_party::components().len();
-    let issues = format!("{}/issues", third_party::REPOSITORY_URL);
     let rows = [
-        (netalp::ts("License", "Lisans"), format!("{} ({})", third_party::APP_LICENSE, netalp::ts("free and open source", "ücretsiz ve açık kaynak"))),
+        (netalp::ts("License", "Lisans"), format!("{} ({})", third_party::APP_LICENSE, netalp::ts("free software, no warranty", "özgür yazılım, garanti verilmez"))),
         (
             netalp::ts("Third-party", "Üçüncü taraf"),
             netalp::t!(
@@ -900,7 +942,7 @@ fn about_command() {
             ),
         ),
         (netalp::ts("Source code", "Kaynak kod"), third_party::REPOSITORY_URL.to_string()),
-        (netalp::ts("Report an issue", "Sorun bildir"), issues),
+        (netalp::ts("Report an issue", "Sorun bildir"), third_party::ISSUES_URL.to_string()),
         (netalp::ts("Privacy policy", "Gizlilik politikası"), third_party::PRIVACY_URL.to_string()),
         (netalp::ts("Buy me a coffee", "Kahve ısmarla"), netalp::DONATE_URL.to_string()),
     ];
@@ -975,8 +1017,8 @@ fn main() {
             }
             Err(e) => fail(format!("{e:#}")),
         },
-        Cmd::Devices => match netalp::devices::scan() {
-            Ok(lan) => return print_out(&netalp::devices::report(&lan)),
+        Cmd::Devices { action } => match devices_command(action) {
+            Ok(text) => return print_out(&text),
             Err(e) => fail(format!("{e:#}")),
         },
         _ => {}

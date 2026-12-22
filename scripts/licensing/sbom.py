@@ -37,6 +37,10 @@ def created_timestamp(repo: Optional[Path] = None) -> str:
     return _dt.datetime.fromtimestamp(secs, _dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+# Netalp's own license (Cargo.toml `license`).
+APP_LICENSE = "GPL-3.0-only"
+
+
 def _spdx_id(prefix: str, *parts: str) -> str:
     return prefix + re.sub(r"[^A-Za-z0-9.\-]+", "-", "-".join(parts)).strip("-")
 
@@ -49,10 +53,10 @@ def _expression(text: str, legacy: bool) -> str:
 
 
 def build(doc: dict, platform: str, components: List[dict], app_version: str,
-          app_license_text: str, repository: str,
+          app_notice: str, repository: str,
           checksums: Dict[Tuple[str, str], str], created: str) -> dict:
     root_id = "SPDXRef-Package-netalp"
-    app_copyright, _ = texts.copyright_lines(app_license_text)
+    app_copyright, _ = texts.copyright_lines(app_notice)
     packages = [{
         "SPDXID": root_id,
         "name": "netalp",
@@ -60,8 +64,8 @@ def build(doc: dict, platform: str, components: List[dict], app_version: str,
         "downloadLocation": f"git+{repository}.git",
         "homepage": repository,
         "filesAnalyzed": False,
-        "licenseConcluded": "MIT",
-        "licenseDeclared": "MIT",
+        "licenseConcluded": APP_LICENSE,
+        "licenseDeclared": APP_LICENSE,
         "copyrightText": "\n".join(app_copyright) or "NOASSERTION",
         "primaryPackagePurpose": "APPLICATION",
     }]

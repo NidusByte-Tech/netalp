@@ -202,6 +202,11 @@ pub fn hop_note(h: &Hop) -> &'static str {
     }
 }
 
+/// Past the home network: a public or carrier-grade NAT address.
+pub fn beyond_home(a: IpAddr) -> bool {
+    !is_local(a)
+}
+
 /// 100.64.0.0/10 (carrier-grade NAT).
 fn is_shared(a: IpAddr) -> bool {
     matches!(a, IpAddr::V4(v4) if v4.octets()[0] == 100 && (64..128).contains(&v4.octets()[1]))
@@ -224,7 +229,7 @@ pub fn trace_report(target: &str, ip: IpAddr, hops: &[Hop]) -> String {
     let w = hops.iter().filter_map(|h| h.addr).map(|a| a.to_string().len()).max().unwrap_or(0).max(16);
     for h in hops {
         let addr = h.addr.map(|a| a.to_string()).unwrap_or_else(|| "*".into());
-        let ms = h.ms.map(fmt_ms).unwrap_or_else(|| "—".into());
+        let ms = h.ms.map(fmt_ms).unwrap_or_else(|| "-".into());
         out.push_str(format!("  {:>2}  {addr:<w$} {ms:>8}  {}", h.ttl, hop_note(h)).trim_end());
         out.push('\n');
     }

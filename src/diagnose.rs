@@ -1,11 +1,14 @@
 //! Smart repair: quick connection checks and the fixes they suggest.
 //!
-//! Checks use only the standard library. They contact public resolvers
-//! (1.1.1.1, 8.8.8.8) and look up `example.com`; nothing else is sent.
+//! [`run`] contacts public resolvers (1.1.1.1, 8.8.8.8) and looks up
+//! `example.com`. [`run_full`] adds the adapter, router and firewall and
+//! measures the way to the internet with a few pings to the router and 1.1.1.1.
 
 use crate::backup::NetworkBackup;
 use crate::{Action, DnsProvider};
-use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
+use crate::probe;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// Host used for the name-lookup check (reserved for documentation, RFC 2606).
@@ -136,6 +139,139 @@ pub fn run(settings: Option<&NetworkBackup>) -> Vec<Check> {
     out
 }
 
+/// The way from this computer to the internet, as far as it answered.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Path {
+    /// Name of the adapter in use; `None` when nothing is connected.
+    pub adapter: Option<String>,
+    /// Round-trip times in ms; `None` when there was no reply, which is often
+    /// normal for the router and the provider.
+    pub router: Option<f64>,
+    pub provider: Option<f64>,
+    pub internet: Option<f64>,
+    /// The internet answered (by ping or by connecting).
+    pub online: bool,
+}
+
+/// Where the connection stops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Break {
+    /// No connected adapter.
+    Adapter,
+    /// The router doesn't answer and there is no internet.
+    Router,
+    /// The router answers, the internet doesn't.
+    Beyond,
+}
+
+impl Path {
+    pub fn broken_at(&self) -> Option<Break> {
+        if self.online {
+            None
+        } else if self.adapter.is_none() {
+            Some(Break::Adapter)
+        } else if self.router.is_none() {
+            Some(Break::Router)
+        } else {
+            Some(Break::Beyond)
+        }
+    }
+}
+
+/// Address the way to the internet is measured to.
+const PATH_TARGET: IpAddr = IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1));
+/// The provider answers within the first hops or not at all.
+const PATH_HOPS: u8 = 6;
+
+/// Fastest of `count` pings.
+fn best_ping(ip: IpAddr, count: usize) -> Option<f64> {
+    let mut best: Option<f64> = None;
+    let _ = probe::ping(ip, count, &AtomicBool::new(false), &mut |_, r| {
+        if let Some(ms) = r {
+            best = Some(best.map_or(ms, |b| b.min(ms)));
+        }
+    });
+    best
+}
+
+/// Round trip to the first router past the home network.
+fn provider_ping() -> Option<f64> {
+    let stop = AtomicBool::new(false);
+    let mut found = None;
+    let _ = probe::trace(PATH_TARGET, &stop, &mut |h| {
+        if found.is_none() && !h.reached && h.ttl > 1 && h.addr.is_some_and(probe::beyond_home) {
+            found = h.ms;
+        }
+        if found.is_some() || h.reached || h.ttl >= PATH_HOPS {
+            stop.store(true, Ordering::Relaxed);
+        }
+    });
+    found
+}
+
+/// All eight checks, in the order the connection runs, and the measured path.
+pub fn run_full(settings: Option<&NetworkBackup>) -> (Vec<Check>, Path) {
+    std::thread::scope(|s| {
+        let firewall = s.spawn(|| crate::firewall::read().ok());
+        let internet = s.spawn(|| best_ping(PATH_TARGET, 2));
+        let provider = s.spawn(provider_ping);
+        let local = s.spawn(|| {
+            let adapters = crate::adapters::read().ok();
+            let used = adapters.as_ref().and_then(|l| l.iter().find(|a| a.in_use() && !a.is_virtual).or_else(|| l.iter().find(|a| a.in_use()))).cloned();
+            let gateway = used.as_ref().and_then(|a| a.gateways.iter().find_map(|g| g.parse::<IpAddr>().ok()));
+            (adapters.is_some(), used, gateway.and_then(|g| best_ping(g, 2)))
+        });
+        let base = run(settings);
+        let (read_ok, used, router) = local.join().unwrap_or((false, None, None));
+        let internet = internet.join().unwrap_or(None);
+        let path = Path {
+            adapter: used.as_ref().map(|a| a.name.clone()),
+            router,
+            provider: provider.join().unwrap_or(None),
+            internet,
+            online: internet.is_some() || base.first().is_some_and(|c| c.state == State::Ok),
+        };
+        let mut out = vec![adapter_check(read_ok, &path), router_check(&path)];
+        out.extend(base);
+        out.push(firewall_check(firewall.join().unwrap_or(None).as_ref()));
+        (out, path)
+    })
+}
+
+fn adapter_check(read_ok: bool, p: &Path) -> Check {
+    let title = crate::ts("Adapter", "Bağdaştırıcı").to_string();
+    match &p.adapter {
+        Some(name) => check(title, State::Ok, t!("Connected through {name}", "{name} üzerinden bağlı"), None),
+        None if !read_ok || p.online => check(title, State::Skipped, crate::ts("Couldn't tell which adapter is in use.", "Hangi bağdaştırıcının kullanıldığı anlaşılamadı.").into(), None),
+        None => check(title, State::Problem, crate::ts("No adapter is connected to a network.", "Hiçbir bağdaştırıcı bir ağa bağlı değil.").into(), None),
+    }
+}
+
+fn router_check(p: &Path) -> Check {
+    let title = crate::ts("Router", "Modem").to_string();
+    match p.router {
+        Some(ms) => check(title, State::Ok, t!("Answers in {}", "{} içinde yanıt veriyor", probe::fmt_ms(ms)), None),
+        None if p.online => check(title, State::Skipped, crate::ts("Doesn't answer ping. That's normal for some routers.", "Ping'e yanıt vermiyor. Bazı modemlerde bu normaldir.").into(), None),
+        None if p.adapter.is_none() => check(title, State::Skipped, crate::ts("Skipped: no connected adapter.", "Atlandı: bağlı bağdaştırıcı yok.").into(), None),
+        None => check(title, State::Problem, crate::ts("The router doesn't answer.", "Modem yanıt vermiyor.").into(), Some(Action::RenewIp)),
+    }
+}
+
+fn firewall_check(s: Option<&crate::firewall::Status>) -> Check {
+    let title = crate::ts("Firewall", "Güvenlik duvarı").to_string();
+    match s {
+        Some(s) if !s.backend.is_empty() && s.profiles.iter().any(|p| p.active) => {
+            let name = &s.backend;
+            if s.on() {
+                check(title, State::Ok, t!("{name} is on", "{name} açık"), None)
+            } else {
+                check(title, State::Problem, t!("{name} is off on this network.", "{name} bu ağda kapalı."), None)
+            }
+        }
+        _ => check(title, State::Skipped, crate::ts("Couldn't read the firewall.", "Güvenlik duvarı okunamadı.").into(), None),
+    }
+}
+
 /// "Google DNS", "Automatic (from your router)", or the server list.
 pub fn describe_dns(s: &NetworkBackup) -> String {
     match in_use(s) {
@@ -193,6 +329,24 @@ mod tests {
                 .collect(),
             proxy: ProxyBackup::default(),
         }
+    }
+
+    #[test]
+    fn path_shows_where_it_breaks() {
+        let mut p = Path::default();
+        assert_eq!(p.broken_at(), Some(Break::Adapter));
+        p.adapter = Some("Ethernet".into());
+        assert_eq!(p.broken_at(), Some(Break::Router));
+        assert_eq!(router_check(&p).state, State::Problem);
+        p.router = Some(1.0);
+        assert_eq!(p.broken_at(), Some(Break::Beyond));
+        p.online = true;
+        assert_eq!(p.broken_at(), None);
+        // A router that ignores ping isn't a problem while the internet works.
+        p.router = None;
+        assert_eq!(p.broken_at(), None);
+        assert_eq!(router_check(&p).state, State::Skipped);
+        assert_eq!(firewall_check(None).state, State::Skipped);
     }
 
     #[test]

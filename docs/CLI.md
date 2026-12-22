@@ -161,7 +161,7 @@ Command-line mistakes (an unknown command, a missing argument) are reported with
 | `netalp wifi` | Nearby Wi-Fi networks and the clearest channel |
 | `netalp adapters [--all]` | Network adapters and their settings |
 | `netalp ethernet [--watch]` | Cable link speed, duplex and error counters |
-| `netalp devices` | Devices this computer has seen on the local network |
+| `netalp devices [rename\|reset]` | Devices this computer has seen on the local network; give them your own names |
 | `netalp hosts [add\|remove\|off\|on\|restore]` | List or change the hosts file |
 | `netalp firewall [off\|on <app>]` | Firewall state and rules; turn an app off or on |
 | `netalp firewall port [list\|add\|set\|remove]` | Port rules Netalp added (Windows, Linux with ufw) |
@@ -219,6 +219,10 @@ Smart repair: checks the connection one step at a time and names a fix for each 
 ```console
 $ netalp check
 → Checking the connection...
+  ✓ Adapter
+      Connected through Ethernet
+  ✓ Router
+      Answers in 1.2 ms
   ✓ Internet
       Reachable · 12 ms to 1.1.1.1:443
   ✗ DNS lookups
@@ -235,10 +239,10 @@ Run the fixes with: netalp check --fix
 |---|---|
 | `--fix` | After the checks, offer each suggested fix, one at a time, with a confirmation. Needs administrator rights. |
 
-- It checks, in order: the internet by address, DNS lookups, websites, and your DNS and proxy settings.
+- It checks, in order: the adapter, the router, the internet by address, DNS lookups, websites, the proxy, your DNS settings and the firewall.
 - `✓` passed, `✗` problem, `–` skipped (for example because an earlier step failed).
 - Example output is illustrative; your checks and wording depend on your connection.
-- The checks connect to `1.1.1.1` and `8.8.8.8` and look up `example.com`. Nothing else is sent.
+- The checks connect to `1.1.1.1` and `8.8.8.8`, look up `example.com`, and send a few ping packets to your router and `1.1.1.1`. Nothing else is sent.
 - With `--yes`, every suggested fix runs without a question:
 
   ```console
@@ -550,9 +554,19 @@ $ netalp ethernet --watch
 
 Lists devices this computer has already seen on the local network, from the system's neighbor (ARP) table. It doesn't scan the network.
 
+| Subcommand | What it does |
+|---|---|
+| `devices` | List the devices. |
+| `devices rename <ip or MAC> <name>` | Show the device under your own name (up to 40 characters). |
+| `devices reset <ip or MAC>` | Drop your name; the router's name shows again. |
+
 ```console
 $ netalp devices
+$ netalp devices rename 192.168.1.31 "Living room TV"
+$ netalp devices reset 192.168.1.31
 ```
+
+Names are kept by MAC address, so they stay when the device gets another IP address. They are saved on this computer only and don't change the device's own name. Phones often use a random MAC address; if it changes, the name is lost. No administrator rights needed; don't use `sudo`, or the name may be saved to root's folder.
 
 ---
 
@@ -721,6 +735,7 @@ Netalp's folder:
 | `history.json.bad` | Netalp, when `history.json` can't be read | The unreadable file, kept for you |
 | `history-bad-seen` | `history dismiss` | Which `.bad` file's notice you dismissed |
 | `firewall-off.json` | `firewall off` (Windows) | Apps Netalp turned off and their rule ids |
+| `device-names.json` | `devices rename` / `reset` | Names you gave devices, by MAC address |
 | `language`, `theme` | the app's Settings | Your choices |
 
 Outside that folder:
@@ -738,7 +753,7 @@ Netalp makes no requests in the background and has no telemetry. Only these comm
 
 | Command | Contacts |
 |---|---|
-| `check` | `1.1.1.1` and `8.8.8.8` (a connection test) and a lookup of `example.com` |
+| `check` | `1.1.1.1` and `8.8.8.8` (a connection test), a lookup of `example.com`, and pings to your router and `1.1.1.1` |
 | `ping`, `trace` | Only the host you name |
 | `dns-bench` | The DNS servers it compares, for 10 popular site names |
 | `speed` | `speed.cloudflare.com`, about 20 MB to 1.3 GB |

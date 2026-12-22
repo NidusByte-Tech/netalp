@@ -1,6 +1,7 @@
 # Third-Party Notices
 
-Netalp is released under the [MIT License](LICENSE) (Copyright (c) 2026 Berk Semerci). The
+Netalp is released under the [GNU General Public License, version 3](LICENSE) (Copyright (C) 2026
+Berk Semerci; releases up to 0.12.0 were under the MIT License). The
 downloadable packages (Windows, macOS and Linux) also contain third-party software, each
 distributed under its own license:
 
@@ -25,9 +26,8 @@ passing them is not a guarantee of legal compliance on its own. Open questions a
 
 The complete license texts ship with every copy of Netalp, so the notices stay with the binaries:
 
-- **In the app:** sidebar › *About* › *Open source licenses*. Open a component to see its license,
-  copyright lines and license texts. This works offline: the inventory is embedded in the binary.
-- **On the command line:** `netalp licenses` (no administrator rights needed).
+- **In the app:** *About* lists the licenses. *License texts* opens this page in your browser.
+- **On the command line:** `netalp licenses` (works offline, no administrator rights needed).
 - **Inside each package:** `THIRD_PARTY_NOTICES.txt`, next to `LICENSE`. On macOS both files are
   also inside `Netalp.app/Contents/Resources/`.
 - **On the release page:**
@@ -81,7 +81,7 @@ The script enforces:
     `Unicode-3.0`, `CC0-1.0` and `OFL-1.1`, plus `LLVM-exception` after `WITH`.
   - `MPL-2.0`, a file-level copyleft license, for Stylo and its sibling crates (see
     [Copyleft components](#copyleft-components)).
-  - No other copyleft (LGPL, GPL, AGPL, …).
+  - No other copyleft (LGPL, GPL, AGPL, …) in dependencies. Netalp itself is GPL-3.0-only.
 - **Strict SPDX parsing.**
   - Expressions are parsed with real `AND` / `OR` / `WITH` precedence and parentheses.
   - Every identifier must be on the SPDX License List.

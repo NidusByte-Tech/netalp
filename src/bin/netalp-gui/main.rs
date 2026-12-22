@@ -7,6 +7,7 @@
 
 mod app;
 mod brand;
+mod dashboard;
 mod icons;
 mod pages;
 mod shell;
@@ -47,7 +48,7 @@ fn attributes() -> WindowAttributes {
     let attrs = WindowAttributes::default()
         .with_title("Netalp")
         // Fixed size, no maximize; shell.rs centers it and then shows it.
-        .with_inner_size(LogicalSize::new(920.0, 540.0))
+        .with_inner_size(LogicalSize::new(1100.0, 700.0))
         .with_resizable(false)
         .with_enabled_buttons(WindowButtons::MINIMIZE | WindowButtons::CLOSE)
         .with_visible(false)
@@ -65,8 +66,11 @@ fn attributes() -> WindowAttributes {
             .with_fullsize_content_view(true)
             .with_titlebar_buttons_hidden(true)
     };
-    // Debug builds only: keep the window on top for screenshots.
-    if app::screenshot_mode() {
+    // Debug builds only: a page tour stays behind other windows (its capture
+    // reads the window itself); single screenshots keep the window on top.
+    if app::screenshot_mode() && std::env::var_os("NETALP_DEV_TOUR").is_some() {
+        attrs.with_active(false).with_window_level(winit::window::WindowLevel::AlwaysOnBottom)
+    } else if app::screenshot_mode() {
         attrs.with_window_level(winit::window::WindowLevel::AlwaysOnTop)
     } else {
         attrs

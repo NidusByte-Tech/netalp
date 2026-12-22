@@ -571,7 +571,7 @@ pub fn fmt_bytes(b: u64) -> String {
 
 /// Plain-text summary (activity log, CLI).
 pub fn report(r: &Results) -> String {
-    let dash = || "—".to_string();
+    let dash = || "-".to_string();
     let mbps = |v: Option<f64>| v.map(|b| format!("{} Mbit/s", fmt_mbps(b))).unwrap_or_else(dash);
     let ms = |v: Option<f64>| v.map(fmt_ms).unwrap_or_else(dash);
     let mut out = String::new();

@@ -53,7 +53,7 @@ impl Adapter {
 
     /// Plain-text details (copy button, CLI).
     pub fn details(&self) -> String {
-        let dash = || "—".to_string();
+        let dash = || "-".to_string();
         let list = |v: &[String]| if v.is_empty() { dash() } else { v.join(", ") };
         let mut out = self.name.clone();
         if !self.description.is_empty() {
@@ -89,7 +89,7 @@ impl Adapter {
         }
     }
 
-    /// "DHCP · lease ends …" / "Manual" / "—".
+    /// "DHCP · lease ends …" / "Manual" / "-".
     pub fn assigned_text(&self) -> String {
         match self.dhcp {
             Some(true) => match &self.lease_ends {
@@ -97,7 +97,7 @@ impl Adapter {
                 None => "DHCP".into(),
             },
             Some(false) if !self.ipv4.is_empty() => crate::ts("Manual", "Elle").into(),
-            _ => "—".into(),
+            _ => "-".into(),
         }
     }
 }

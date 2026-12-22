@@ -241,7 +241,7 @@ pub fn report(l: &Link, watched: Option<&Counters>) -> String {
     let total_rx = c.rx_packets.max(1);
     let total_tx = c.tx_packets.max(1);
     let mut out = format!("{} ({})\n{t}\n{d}\n\n", l.name, l.description);
-    let dash = || "—".to_string();
+    let dash = || "-".to_string();
     let rows: Vec<(&str, String)> = vec![
         (crate::ts("Link speed", "Bağlantı hızı"), l.speed_bps.filter(|_| l.connected).map(crate::adapters::format_speed).unwrap_or_else(dash)),
         (

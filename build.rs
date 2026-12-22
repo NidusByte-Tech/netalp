@@ -170,7 +170,7 @@ fn version_info(version: &str) -> Vec<u8> {
         ("FileDescription", "Netalp network management utility"),
         ("FileVersion", version),
         ("InternalName", "netalp"),
-        ("LegalCopyright", "Copyright (c) 2026 Berk Semerci. MIT License."),
+        ("LegalCopyright", "Copyright (C) 2026 Berk Semerci. GNU GPL version 3."),
         ("ProductName", "Netalp"),
         ("ProductVersion", version),
     ]

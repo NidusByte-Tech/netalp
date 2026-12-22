@@ -7,6 +7,7 @@ use netalp::settings::ThemeChoice;
 use netalp::wifi::{Band, ChannelScore};
 use netalp::{t, ts, Action, DnsProvider, Lang, ProxyConfig};
 use crate::ui::*;
+use std::collections::BTreeMap;
 
 fn chevron(open: bool) -> &'static str {
     if open {
@@ -18,7 +19,7 @@ fn chevron(open: bool) -> &'static str {
 
 pub fn page(p: Page) -> Element {
     match p {
-        Page::Overview => rsx! { Overview {} },
+        Page::Overview => rsx! { crate::dashboard::Dashboard {} },
         Page::Smart => rsx! { SmartRepair {} },
         Page::Report => rsx! { Report {} },
         Page::Wifi => rsx! { Wifi {} },
@@ -82,121 +83,22 @@ fn Mark(state: State) -> Element {
     let ui = use_ui();
     let p = ui.pal();
     match state {
-        State::Ok => rsx! { span { class: "mark ok", Icon { name: "check", color: p.text.to_string(), size: 12, weight: 3.0 } } },
+        State::Ok => rsx! { span { class: "mark ok", Icon { name: "check", color: p.ok.to_string(), size: 12, weight: 3.0 } } },
         State::Problem => rsx! { span { class: "mark bad", "!" } },
         State::Skipped => rsx! { span { class: "mark skip", Icon { name: "dash", color: p.faint.to_string(), size: 12, weight: 2.5 } } },
     }
 }
 
-fn btn(base: &str, off: bool) -> String {
+/// First tab to show. Debug builds: `NETALP_DEV_TAB=1` opens the second one.
+fn dev_tab() -> usize {
+    usize::from(crate::app::dev_flag("NETALP_DEV_TAB"))
+}
+
+pub fn btn(base: &str, off: bool) -> String {
     if off {
         format!("{base} off")
     } else {
         base.to_string()
-    }
-}
-
-#[component]
-fn Overview() -> Element {
-    let ui = use_ui();
-    let p = ui.pal();
-    let busy = ui.is_busy();
-    let current = ui.current.read().clone();
-    let backup = ui.backup.read().clone();
-    let (dns, proxy, adapters) = match &current {
-        Some(Ok(s)) => (
-            diagnose::describe_dns(s),
-            if s.proxy.enabled { s.proxy.server.clone().unwrap_or_else(|| ts("On", "Açık").into()) } else { ts("Off", "Kapalı").into() },
-            s.dns.clone(),
-        ),
-        Some(Err(_)) => ("—".into(), "—".into(), Vec::new()),
-        None => ("…".into(), "…".into(), Vec::new()),
-    };
-    let saved = backup.as_ref().map(|b| b.created.clone()).unwrap_or_else(|| ts("Not yet", "Henüz yok").into());
-    let quick = [
-        (ts("Quick fix: flush DNS and renew IP", "Hızlı onarım: DNS temizle, IP yenile"), Some(Action::QuickFix), None),
-        (ts("Flush DNS cache", "DNS önbelleğini temizle"), Some(Action::FlushDns), None),
-        (ts("Renew IP address", "IP adresini yenile"), Some(Action::RenewIp), None),
-        (ts("Open the network report", "Ağ raporunu aç"), None, Some(Page::Report)),
-    ];
-    rsx! {
-        Head {
-            title: Page::Overview.title().to_string(),
-            sub: ts("Your connection at a glance.", "Bağlantınız tek bakışta.").to_string(),
-        }
-        div { class: "content",
-            div { class: "stats",
-                div { class: "stat",
-                    div { class: "k", "DNS" }
-                    div { class: "v", "{dns}" }
-                    div { class: "s", {ts("All active adapters", "Tüm etkin bağdaştırıcılar")} }
-                }
-                div { class: "stat",
-                    div { class: "k", "Proxy" }
-                    div { class: "v", "{proxy}" }
-                    div { class: "s", {ts("System proxy", "Sistem proxy'si")} }
-                }
-                div { class: "stat",
-                    div { class: "k", {ts("Original settings", "Orijinal ayarlar")} }
-                    div { class: "v", "{saved}" }
-                    div { class: "s", {ts("Saved before the first change", "İlk değişiklikten önce kaydedilir")} }
-                }
-            }
-            div { class: "band",
-                Icon { name: "wrench", color: p.text.to_string(), size: 22 }
-                div { class: "grow",
-                    div { class: "t", {ts("Something not working?", "Bir şey mi çalışmıyor?")} }
-                    div { class: "d", {ts("Smart repair checks the connection and fixes what it finds.", "Akıllı onarım bağlantıyı kontrol eder ve bulduğunu düzeltir.")} }
-                }
-                button {
-                    class: btn("btn pri lg", busy),
-                    onclick: move |_| {
-                        ui.go(Page::Smart);
-                        ui.run_checks();
-                    },
-                    {ts("Run smart repair", "Akıllı onarımı çalıştır")}
-                }
-            }
-            div { class: "cols",
-                div {
-                    div { class: "cap", {ts("Adapters", "Bağdaştırıcılar")} }
-                    div { class: "group",
-                        if adapters.is_empty() {
-                            div { class: "row", span { class: "val", {ts("Reading settings…", "Ayarlar okunuyor…")} } }
-                        }
-                        for (i, a) in adapters.iter().enumerate() {
-                            div { key: "{i}", class: "row",
-                                span { class: "lbl grow", "{a.interface}" }
-                                span { class: "val mono",
-                                    {a.servers.as_ref().filter(|s| !s.is_empty()).map(|s| s.join(", ")).unwrap_or_else(|| ts("automatic DNS", "otomatik DNS").into())}
-                                }
-                            }
-                        }
-                    }
-                }
-                div {
-                    div { class: "cap", {ts("Quick actions", "Hızlı işlemler")} }
-                    div { class: "group",
-                        for (i, (label, action, target)) in quick.into_iter().enumerate() {
-                            div {
-                                key: "{i}",
-                                class: "row click",
-                                onclick: move |_| {
-                                    if let Some(a) = action.clone() {
-                                        ui.run(a);
-                                    } else if let Some(t) = target {
-                                        ui.go(t);
-                                    }
-                                },
-                                span { class: "lbl grow", "{label}" }
-                                Icon { name: "chev", color: p.faint.to_string(), size: 16 }
-                            }
-                        }
-                    }
-                }
-            }
-            p { class: "note", {ts("Renewing the IP address can drop the connection for a few seconds.", "IP adresini yenilemek bağlantıyı birkaç saniye kesebilir.")} }
-        }
     }
 }
 
@@ -256,9 +158,9 @@ fn SmartRepair() -> Element {
                 }
             } else if let Some(list) = checks {
                 div { class: "caprow",
-                    span { style: "flex:1;font-size:13.5px",
+                    div { style: "flex:1;font-size:13.5px;display:flex;gap:5px",
                         b { {t!("{bad} problems", "{bad} sorun")} }
-                        span { style: "color:var(--muted)", {t!(" · {good} passed · {skip} skipped · checked {at}", " · {good} geçti · {skip} atlandı · kontrol {at}")} }
+                        span { style: "color:var(--muted)", {t!("· {good} passed · {skip} skipped · checked {at}", "· {good} geçti · {skip} atlandı · kontrol {at}")} }
                     }
                 }
                 div { class: "group",
@@ -280,8 +182,8 @@ fn SmartRepair() -> Element {
                     div { class: "t", {ts("Check the connection", "Bağlantıyı kontrol edin")} }
                     div { style: "max-width:430px",
                         {t!(
-                            "Netalp connects to 1.1.1.1 and 8.8.8.8 and looks up {}. Nothing else is sent.",
-                            "Netalp 1.1.1.1 ve 8.8.8.8'e bağlanır ve {} adresini sorgular. Başka hiçbir şey gönderilmez.",
+                            "Netalp pings your router, connects to 1.1.1.1 and 8.8.8.8, and looks up {}. Nothing else is sent.",
+                            "Netalp modeminize ping atar, 1.1.1.1 ve 8.8.8.8'e bağlanır ve {} adresini sorgular. Başka hiçbir şey gönderilmez.",
                             diagnose::LOOKUP_HOST
                         )}
                     }
@@ -340,7 +242,7 @@ fn Report() -> Element {
             if report.is_none() {
                 div { class: "empty", div { class: "t", {ts("Reading the network configuration…", "Ağ yapılandırması okunuyor…")} } }
             } else {
-                pre { class: "out mono", "{text}" }
+                pre { class: "out mono", "{text.trim_end()}" }
                 p { class: "note", {t!("Read at {at}. Share it with whoever helps you; it contains your local addresses.", "{at} itibarıyla. Size yardım eden kişiyle paylaşabilirsiniz; yerel adreslerinizi içerir.")} }
             }
         }
@@ -353,7 +255,7 @@ fn Report() -> Element {
 fn Wifi() -> Element {
     let ui = use_ui();
     let p = ui.pal();
-    let mut tab = use_signal(|| 0usize);
+    let mut tab = use_signal(dev_tab);
     use_hook(move || {
         if matches!(*ui.wifi.peek(), WifiState::Idle) {
             ui.scan_wifi();
@@ -369,7 +271,7 @@ fn Wifi() -> Element {
             sub: ts("Find the clearest channel for your router.", "Modeminiz için en boş kanalı bulun.").to_string(),
             Seg { items: tabs, on: tab(), onpick: move |i| tab.set(i) }
             if let Some(at) = at {
-                span { class: "note", style: "margin-bottom:9px", {t!("Scanned {at}", "Tarandı {at}")} }
+                span { class: "note", {t!("Scanned {at}", "Tarandı {at}")} }
             }
             button { class: btn("btn", scanning), onclick: move |_| ui.scan_wifi(),
                 Icon { name: "refresh", color: p.text.to_string(), size: 15, weight: 2.0 }
@@ -544,7 +446,7 @@ const PING_COUNTS: [usize; 3] = [10, 20, 50];
 fn PingPage() -> Element {
     let ui = use_ui();
     // Debug builds: NETALP_DEV_TAB=1 opens the Traceroute tab (screenshots).
-    let mut tab = use_signal(|| if crate::app::dev_flag("NETALP_DEV_TAB") { 1usize } else { 0 });
+    let mut tab = use_signal(dev_tab);
     let mut target = use_signal(|| "1.1.1.1".to_string());
     let mut count = use_signal(|| 20usize);
     let mut err = use_signal(|| None::<String>);
@@ -592,26 +494,26 @@ fn PingPage() -> Element {
             Seg { items: tabs, on: tab(), onpick: move |i| tab.set(i) }
         }
         div { class: "content",
-            div { style: "display:flex;gap:8px;align-items:flex-end",
+            div { style: "display:flex;align-items:flex-end",
                 div { class: if err().is_some() { "field err" } else { "field" }, style: "flex:1",
                     input { r#type: "text", value: "{target}", placeholder: "1.1.1.1 / example.com",
                         oninput: move |e| target.set(e.value()) }
                 }
                 if kind == ProbeKind::Ping {
-                    div { class: "seg", role: "tablist", style: "flex:none",
+                    div { class: "seg", role: "tablist", style: "flex:none;margin-left:8px",
                         for n in PING_COUNTS {
                             button { key: "{n}", class: if count() == n { "on" } else { "" }, onclick: move |_| count.set(n), "{n}" }
                         }
                     }
                 }
                 if this_running {
-                    button { class: "btn", style: "flex:none", onclick: move |_| ui.stop_probe(), {ts("Stop", "Durdur")} }
+                    button { class: "btn", style: "flex:none;margin-left:8px", onclick: move |_| ui.stop_probe(), {ts("Stop", "Durdur")} }
                 } else {
-                    button { class: btn("btn pri", running.is_some()), style: "flex:none", onclick: start, {ts("Start", "Başlat")} }
+                    button { class: btn("btn pri", running.is_some()), style: "flex:none;margin-left:8px", onclick: start, {ts("Start", "Başlat")} }
                 }
             }
             if let Some(e) = err() {
-                span { class: "note", style: "font-weight:600;color:var(--text)", "{e}" }
+                span { class: "note", style: "font-weight:600;color:var(--bad)", "{e}" }
             }
             div { class: "chips", style: "align-items:center",
                 span { class: "note", {ts("Quick:", "Hızlı:")} }
@@ -659,7 +561,7 @@ fn PingResult(r: ProbeRun, running: bool) -> Element {
         return rsx! { div { class: "band soft", div { class: "grow", div { class: "t", {ts("The test couldn't run", "Test çalıştırılamadı")} } div { class: "d", "{e}" } } } };
     }
     let s = Stats::of(&r.replies);
-    let dash = || "—".to_string();
+    let dash = || "-".to_string();
     let some = s.received > 0;
     let max = r.replies.iter().flatten().copied().fold(1.0f64, f64::max);
     let ip = r.ip.map(|i| i.to_string()).unwrap_or_default();
@@ -726,7 +628,7 @@ fn TraceResult(r: ProbeRun, running: bool) -> Element {
     let copy = probe_copy(&r, ProbeKind::Trace);
     rsx! {
         div { style: "display:flex;justify-content:space-between;align-items:center",
-            span { class: "note", "{r.target} ({ip}) · {status}" }
+            span { class: "note", if ip.is_empty() { "{r.target} · {status}" } else { "{r.target} ({ip}) · {status}" } }
             if !running {
                 if let Some(c) = copy {
                     button { class: "btn sm", onclick: move |_| ui.copy(c.clone()),
@@ -747,7 +649,7 @@ fn TraceResult(r: ProbeRun, running: bool) -> Element {
                 div { key: "{h.ttl}", class: if h.addr.is_none() { "row dim" } else { "row" },
                     span { class: "n", "{h.ttl}" }
                     span { class: "a mono", {h.addr.map(|a| a.to_string()).unwrap_or_else(|| "*".into())} }
-                    span { class: "ms", {h.ms.map(fmt_ms).unwrap_or_else(|| "—".into())} }
+                    span { class: "ms", {h.ms.map(fmt_ms).unwrap_or_else(|| "-".into())} }
                     span { class: "grow val", {hop_note(h)} }
                 }
             }
@@ -771,7 +673,7 @@ fn SpeedPage() -> Element {
     let ui = use_ui();
     let p = ui.pal();
     // Debug builds: NETALP_DEV_TAB=1 opens the History tab (screenshots).
-    let mut tab = use_signal(|| if crate::app::dev_flag("NETALP_DEV_TAB") { 1usize } else { 0 });
+    let mut tab = use_signal(dev_tab);
     use_hook(move || {
         if crate::app::screenshot_mode() && ui.speed.peek().results.is_none() && *tab.peek() == 0 {
             ui.start_speed();
@@ -781,7 +683,7 @@ fn SpeedPage() -> Element {
     let s = ui.speed.read().clone();
     let shown = if s.running { s.live.clone() } else { s.results.clone() };
     let phase = shown.as_ref().and_then(|r| r.phase);
-    let dash = || "—".to_string();
+    let dash = || "-".to_string();
     let sub = |measuring: bool, unit: &'static str| if measuring { ts("measuring", "ölçülüyor") } else { unit };
     let privacy = ts(
         "Results stay on this computer; nothing but the test traffic goes to Cloudflare. Depending on your speed the test uses about 20 MB to 1.3 GB of data.",
@@ -864,7 +766,7 @@ fn SpeedPage() -> Element {
                                 div { class: "s", {ts("change between pings", "ölçümler arası değişim")} }
                             }
                         }
-                        span { class: "note", style: "margin-left:4px", "{meta}" }
+                        span { class: "note", "{meta}" }
                         if !s.running {
                             div { class: "group speedlist",
                                 div { class: "row",
@@ -882,14 +784,14 @@ fn SpeedPage() -> Element {
                                     }
                                 }
                             }
-                            p { class: "note", style: "margin-left:4px",
+                            p { class: "note",
                                 {ts(
                                     "Ratings use the method of Cloudflare's speed test. Packet loss isn't measured.",
                                     "Değerlendirmeler Cloudflare hız testinin yöntemiyle hesaplanır. Paket kaybı ölçülmez.",
                                 )}
                             }
                         }
-                        p { class: "note", style: "margin-left:4px", "{privacy}" }
+                        p { class: "note", "{privacy}" }
                     }
                 },
             }
@@ -949,7 +851,7 @@ fn SpeedHistory() -> Element {
         _ => s.latency,
     };
     let start = chrono::NaiveDate::parse_from_str(&from, "%Y-%m-%d").ok();
-    let (w, h) = (600.0f64, 150.0f64);
+    let (w, h) = (992.0f64, 150.0f64);
     let xpos = |t: &str| -> f64 {
         let d = chrono::NaiveDateTime::parse_from_str(t, "%Y-%m-%dT%H:%M:%S").ok();
         let mins = match (d, start) {
@@ -970,7 +872,7 @@ fn SpeedHistory() -> Element {
     let top_label = if m == 2 { format!("{top:.0} ms") } else { format!("{} Mbit/s", fmt_mbps(top)) };
     let metrics = vec![ts("Download", "İndirme").to_string(), ts("Upload", "Yükleme").to_string(), ts("Latency", "Gecikme").to_string()];
     let recent: Vec<history::Speed> = speeds.iter().rev().take(10).cloned().collect();
-    let dash = || "—".to_string();
+    let dash = || "-".to_string();
     rsx! {
         div { class: "content",
             BadHistoryNotice {}
@@ -995,7 +897,7 @@ fn SpeedHistory() -> Element {
                 div { style: "display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:12px",
                     span { class: "note", style: "display:flex;align-items:center;gap:6px",
                         {ts("Last 30 days", "Son 30 gün")}
-                        span { style: "width:12px;height:2px;background:{p.text};margin-left:10px" }
+                        span { style: "width:12px;height:2px;background:{p.hl};margin-left:10px" }
                         "Ethernet"
                         span { style: "width:12px;height:0;border-top:2px dashed {p.faint};margin-left:8px" }
                         "Wi-Fi"
@@ -1003,21 +905,21 @@ fn SpeedHistory() -> Element {
                     }
                     Seg { items: metrics, on: m, onpick: move |i| metric.set(i) }
                 }
-                svg { view_box: "0 0 600 150", width: "100%", height: "150",
-                    line { x1: "0", y1: "11", x2: "600", y2: "11", stroke: "{grid}", stroke_width: "1" }
-                    line { x1: "0", y1: "80", x2: "600", y2: "80", stroke: "{grid}", stroke_width: "1" }
-                    line { x1: "0", y1: "149", x2: "600", y2: "149", stroke: "{grid}", stroke_width: "1" }
+                svg { view_box: "0 0 992 150", width: "100%", height: "150",
+                    line { x1: "0", y1: "11", x2: "992", y2: "11", stroke: "{grid}", stroke_width: "1" }
+                    line { x1: "0", y1: "80", x2: "992", y2: "80", stroke: "{grid}", stroke_width: "1" }
+                    line { x1: "0", y1: "149", x2: "992", y2: "149", stroke: "{grid}", stroke_width: "1" }
                     for (link, pts) in series {
                         path {
                             key: "{link}",
                             d: pts.iter().enumerate().map(|(i, (x, y))| format!("{}{x:.1} {y:.1}", if i == 0 { "M" } else { " L" })).collect::<String>(),
                             fill: "none",
-                            stroke: if link == "ethernet" { p.text } else { p.faint },
+                            stroke: if link == "ethernet" { p.hl } else { p.faint },
                             stroke_width: if link == "ethernet" { "2" } else { "1.5" },
                             stroke_dasharray: if link == "wifi" { "5 4" } else if link == "other" { "2 3" } else { "none" },
                         }
                         for (i, (x, y)) in pts.iter().enumerate() {
-                            circle { key: "{link}{i}", cx: "{x:.1}", cy: "{y:.1}", r: "3", fill: if link == "ethernet" { p.text } else { p.faint } }
+                            circle { key: "{link}{i}", cx: "{x:.1}", cy: "{y:.1}", r: "3", fill: if link == "ethernet" { p.hl } else { p.faint } }
                         }
                     }
                 }
@@ -1044,7 +946,7 @@ fn SpeedHistory() -> Element {
                     }
                 }
             }
-            p { class: "note", style: "margin-left:4px",
+            p { class: "note",
                 {ts(
                     "Only the connection type (Ethernet or Wi-Fi) is saved with each test, never the network name or an IP address.",
                     "Her testle yalnızca bağlantı türü (Ethernet veya Wi-Fi) kaydedilir; ağ adı (SSID) ya da IP adresi kaydedilmez.",
@@ -1072,7 +974,7 @@ fn Bench() -> Element {
             sub: ts("Find the fastest DNS server from where you are.", "Bulunduğunuz yerden en hızlı DNS sunucusunu bulun.").to_string(),
             if let Some(at) = b.at.clone() {
                 if !b.running {
-                    span { class: "note", style: "margin-bottom:9px", {t!("Tested {at}", "Test edildi {at}")} }
+                    span { class: "note", {t!("Tested {at}", "Test edildi {at}")} }
                 }
             }
             if b.running {
@@ -1208,8 +1110,8 @@ fn BenchResults(r: Vec<netalp::dnsbench::Outcome>) -> Element {
                         div { class: if i == 0 { "hbar hi" } else { "hbar" },
                             style: {format!("width:{}%", o.typical().map(|t| (t / max * 100.0).clamp(3.0, 100.0)).unwrap_or(0.0))} }
                     }
-                    span { class: "num", {o.typical().map(fmt_ms).unwrap_or_else(|| "—".into())} }
-                    span { class: "num w val", {o.first().map(fmt_ms).unwrap_or_else(|| "—".into())} }
+                    span { class: "num", {o.typical().map(fmt_ms).unwrap_or_else(|| "-".into())} }
+                    span { class: "num w val", {o.first().map(fmt_ms).unwrap_or_else(|| "-".into())} }
                     span { class: "num val", {format!("{:.0}%", o.answered_pct())} }
                 }
             }
@@ -1252,7 +1154,7 @@ fn PrivacyPage() -> Element {
             title: ts("Privacy check", "Gizlilik kontrolü").to_string(),
             sub: ts("What your settings reveal, checked on this computer.", "Ayarlarınızın neyi açığa verdiği, bu bilgisayarda kontrol edilir.").to_string(),
             if let Some(at) = at() {
-                span { class: "note", style: "margin-bottom:9px", {t!("Checked {at}", "Kontrol edildi {at}")} }
+                span { class: "note", {t!("Checked {at}", "Kontrol edildi {at}")} }
             }
             button { class: btn("btn", loading()), onclick: move |_| { let mut l = load; l() },
                 Icon { name: "refresh", color: p.text.to_string(), size: 15, weight: 2.0 }
@@ -1280,7 +1182,7 @@ fn PrivacyPage() -> Element {
                                     span { class: "mark",
                                         Icon {
                                             name: match it.level { Level::Ok => "check", Level::Check => "info", Level::Info => "dash" },
-                                            color: if it.level == Level::Check { p.text.to_string() } else { p.faint.to_string() },
+                                            color: if it.level == Level::Check { p.warn.to_string() } else if it.level == Level::Ok { p.ok.to_string() } else { p.faint.to_string() },
                                             size: 16,
                                             weight: 2.0,
                                         }
@@ -1321,7 +1223,7 @@ fn FirewallPage() -> Element {
     let mut data = use_signal(|| None::<Result<fw::Status, String>>);
     let mut loading = use_signal(|| false);
     let mut at = use_signal(|| None::<String>);
-    let mut tab = use_signal(|| 0usize);
+    let mut tab = use_signal(dev_tab);
     // App waiting for "turn off?" / "block?" to be confirmed (its target).
     // Debug builds: NETALP_DEV_CONFIRM=1 opens the question for node.exe (screenshots).
     let mut confirm = use_signal(|| (crate::app::screenshot_mode() && crate::app::dev_flag("NETALP_DEV_CONFIRM")).then(|| "node.exe".to_string()));
@@ -1368,7 +1270,7 @@ fn FirewallPage() -> Element {
             title: ts("Firewall", "Güvenlik duvarı").to_string(),
             sub: ts("See whether the firewall is on and what it lets in.", "Güvenlik duvarının açık olup olmadığını ve neye izin verdiğini görün.").to_string(),
             if let Some(at) = at() {
-                span { class: "note", style: "margin-bottom:9px", {t!("Updated {at}", "Güncellendi {at}")} }
+                span { class: "note", {t!("Updated {at}", "Güncellendi {at}")} }
             }
             button { class: btn("btn", loading()), onclick: move |_| { let mut l = load; l() },
                 Icon { name: "refresh", color: p.text.to_string(), size: 15, weight: 2.0 }
@@ -1384,6 +1286,8 @@ fn FirewallPage() -> Element {
                         div { class: "mono", style: "max-width:560px", "{e}" }
                     }
                 },
+                // Screenshots of the port form: only that part, so it fits.
+                Some(Ok(_)) if demo && crate::app::dev_flag("NETALP_DEV_FORM") => rsx! { PortRules {} },
                 Some(Ok(s)) => {
                     let (headline, detail) = fw::verdict(&s);
                     let groups = fw::groups(&s.rules, allow);
@@ -1414,7 +1318,7 @@ fn FirewallPage() -> Element {
                         }
                         if !s.backend.is_empty() {
                             div { style: "display:flex;justify-content:space-between;align-items:center",
-                                div { class: "cap", style: "margin:0 0 0 4px",
+                                div { class: "cap", style: "margin:0",
                                     {if has_profiles { ts("Rules for this network", "Bu ağın kuralları") } else { ts("Rules", "Kurallar") }}
                                 }
                                 Seg { items: tabs, on: tab(), onpick: move |i| tab.set(i) }
@@ -1455,16 +1359,16 @@ fn FirewallPage() -> Element {
                                             div { key: "{g.name}", class: "row",
                                                 span { class: "grow ell", "{g.name}" }
                                                 span { class: "val ell", style: "max-width:300px", {g.detail()} }
-                                                span { class: "tag line",
+                                                span { class: "tag line", style: "width:84px;display:flex;justify-content:center",
                                                     {if !g.system { ts("app", "uygulama") } else if cfg!(windows) { "Windows" } else { ts("system", "sistem") }}
                                                 }
                                                 if fw::CAN_CHANGE && (allow || mac) {
                                                     if let Some(tg) = g.target.clone() {
-                                                        button { class: btn("btn sm", working()), style: "flex:none", onclick: move |_| confirm.set(Some(tg.clone())),
+                                                        button { class: btn("btn sm", working()), style: "flex:none;width:84px", onclick: move |_| confirm.set(Some(tg.clone())),
                                                             {match (mac, allow) { (true, true) => ts("Block", "Engelle"), (true, false) => ts("Allow", "İzin ver"), _ => ts("Turn off", "Kapat") }}
                                                         }
                                                     } else {
-                                                        span { style: "width:62px;flex:none" }
+                                                        span { style: "width:84px;flex:none" }
                                                     }
                                                 }
                                             }
@@ -1473,7 +1377,7 @@ fn FirewallPage() -> Element {
                                 }
                             }
                             if !off_list().is_empty() {
-                                div { class: "cap", style: "margin:4px 0 0 4px", {t!("Turned off by Netalp ({})", "Netalp'un kapattıkları ({})", off_list().len())} }
+                                div { class: "cap", style: "margin:4px 0 8px", {t!("Turned off by Netalp ({})", "Netalp'un kapattıkları ({})", off_list().len())} }
                                 div { class: "group fwlist",
                                     for o in off_list() {
                                         div { key: "{o.app}", class: "row",
@@ -1603,7 +1507,7 @@ fn PortRules() -> Element {
     let wide_open = block() == 0 && from() == 1;
     let editing = matches!(form(), Some(Some(_)));
     rsx! {
-        div { style: "display:flex;justify-content:space-between;align-items:center;margin:4px 0 0 4px",
+        div { style: "display:flex;justify-content:space-between;align-items:center;margin-top:4px",
             div { class: "cap", style: "margin:0", {t!("Port rules added by Netalp ({})", "Netalp'un eklediği port kuralları ({})", list.len())} }
             if form().is_none() {
                 button { class: btn("btn sm", working()), onclick: move |_| { let mut o = open; o(None) }, {ts("Add port rule", "Port kuralı ekle")} }
@@ -1625,7 +1529,7 @@ fn PortRules() -> Element {
                         div { key: "{r.id}", class: "row",
                             span { class: "grow ell", "{r.spec.name}" }
                             span { class: "val", style: "color:{p.faint}", "{r.detail()}" }
-                            span { class: "tag line", {if r.spec.allow { ts("allow", "izin") } else { ts("block", "engel") }} }
+                            span { class: "tag line", style: "width:64px;display:flex;justify-content:center", {if r.spec.allow { ts("allow", "izin") } else { ts("block", "engel") }} }
                             button { class: btn("btn sm", working()), style: "flex:none", onclick: { let r = r.clone(); move |_| { let mut o = open; o(Some(r.clone())) } }, {ts("Edit", "Düzenle")} }
                             button { class: btn("btn sm", working()), style: "flex:none", onclick: { let id = r.id.clone(); move |_| { form.set(None); del.set(Some(id.clone())) } }, {ts("Delete", "Sil")} }
                         }
@@ -1634,8 +1538,8 @@ fn PortRules() -> Element {
             }
         }
         if form().is_some() {
-            div { class: "group", style: "padding:14px 16px;display:grid;grid-template-columns:110px 1fr;gap:10px 12px;align-items:center",
-                span { class: "note", style: "margin:0", {ts("Name", "Ad")} }
+            div { class: "group", style: "padding:14px 16px;display:grid;grid-template-columns:130px 1fr;gap:10px 12px;align-items:center",
+                span { class: "note", style: "margin:0", {ts("Name (optional)", "Ad (isteğe bağlı)")} }
                 div { class: "field", input { r#type: "text", value: "{name}", placeholder: ts("Optional, e.g. Game server", "İsteğe bağlı, örn. Oyun sunucusu"), oninput: move |e| name.set(e.value()) } }
                 span { class: "note", style: "margin:0", {ts("Port", "Port")} }
                 div { style: "display:flex;gap:10px;align-items:center",
@@ -1645,14 +1549,14 @@ fn PortRules() -> Element {
                     span { class: "note", style: "margin:0", {ts("e.g. 25565, 80,443 or 8000-8010", "örn. 25565, 80,443 ya da 8000-8010")} }
                 }
                 span { class: "note", style: "margin:0", {ts("Protocol", "Protokol")} }
-                div { Seg { items: vec!["TCP".into(), "UDP".into(), ts("Both", "İkisi de").into()], on: proto(), onpick: move |i| proto.set(i) } }
+                div { style: "display:flex", Seg { items: vec!["TCP".into(), "UDP".into(), ts("Both", "İkisi de").into()], on: proto(), onpick: move |i| proto.set(i) } }
                 span { class: "note", style: "margin:0", {ts("Action", "İşlem")} }
-                div { Seg { items: vec![ts("Allow", "İzin ver").into(), ts("Block", "Engelle").into()], on: block(), onpick: move |i| block.set(i) } }
+                div { style: "display:flex", Seg { items: vec![ts("Allow", "İzin ver").into(), ts("Block", "Engelle").into()], on: block(), onpick: move |i| block.set(i) } }
                 span { class: "note", style: "margin:0", {ts("From", "Kimden")} }
-                div { Seg { items: vec![ts("Local network only", "Yalnızca yerel ağ").into(), ts("Anywhere", "Her yer").into()], on: from(), onpick: move |i| from.set(i) } }
+                div { style: "display:flex", Seg { items: vec![ts("Local network only", "Yalnızca yerel ağ").into(), ts("Anywhere", "Her yer").into()], on: from(), onpick: move |i| from.set(i) } }
                 span {}
                 if let Some(e) = err() {
-                    span { class: "note", style: "margin:0;font-weight:600;color:var(--text)", "{e}" }
+                    span { class: "note", style: "margin:0;font-weight:600;color:var(--bad)", "{e}" }
                 } else if wide_open {
                     span { class: "note", style: "margin:0",
                         {ts(
@@ -1688,7 +1592,7 @@ fn AppsPage() -> Element {
     let mut data = use_signal(|| None::<Result<Vec<cx::Conn>, String>>);
     let mut loading = use_signal(|| false);
     let mut at = use_signal(|| None::<String>);
-    let mut tab = use_signal(|| 0usize);
+    let mut tab = use_signal(dev_tab);
     // Screenshots show the first app opened.
     let open = use_signal(|| crate::app::screenshot_mode().then(|| "chrome.exe".to_string()));
     let mut load = move || {
@@ -1713,7 +1617,7 @@ fn AppsPage() -> Element {
             title: ts("Apps & connections", "Uygulamalar ve bağlantılar").to_string(),
             sub: ts("Which apps use the network, and where they connect.", "Ağı kullanan uygulamalar ve bağlandıkları yerler.").to_string(),
             if let Some(at) = at() {
-                span { class: "note", style: "margin-bottom:9px", {t!("Updated {at}", "Güncellendi {at}")} }
+                span { class: "note", {t!("Updated {at}", "Güncellendi {at}")} }
             }
             Seg { items: tabs, on: tab(), onpick: move |i| tab.set(i) }
             button { class: btn("btn", loading()), onclick: move |_| load(),
@@ -1896,7 +1800,7 @@ fn HistoryControls() -> Element {
     }
 }
 
-fn weekday(date: &str) -> String {
+pub fn weekday(date: &str) -> String {
     use chrono::Datelike;
     let Ok(d) = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d") else { return date.to_string() };
     let i = d.weekday().num_days_from_monday() as usize;
@@ -1951,7 +1855,7 @@ fn UsagePage() -> Element {
             let d = history::day(days - 1 - i as i64);
             (ts("Busiest day", "En yoğun gün"), if days == 7 { weekday(&d) } else { format!("{} {}", weekday(&d), &d[8..]) }, fmt_bytes((b.1 + b.2) as f64))
         }
-        None => (ts("Busiest day", "En yoğun gün"), "—".to_string(), String::new()),
+        None => (ts("Busiest day", "En yoğun gün"), "-".to_string(), String::new()),
     };
     let max = bars.iter().map(|b| b.1 + b.2).max().unwrap_or(0).max(1);
     let adapters = store.by_adapter(&from);
@@ -2062,7 +1966,7 @@ fn HistoryPage() -> Element {
                 }
                 for (d, list) in groups {
                     div { key: "{d}", style: "display:flex;flex-direction:column;gap:6px",
-                        div { class: "cap", style: "margin:0 0 0 4px",
+                        div { class: "cap", style: "margin:0",
                             {if d == today { ts("Today", "Bugün").to_string() } else if d == yesterday { ts("Yesterday", "Dün").to_string() } else { format!("{} {}", weekday(&d), d) }}
                         }
                         div { class: "group hist",
@@ -2110,24 +2014,21 @@ fn HistRow(e: netalp::history::Event, open: Signal<Option<String>>) -> Element {
 
 /// Live traffic of one adapter while the page is open.
 #[derive(Clone, PartialEq, Default)]
-struct Track {
+pub struct Track {
     /// (download, upload) bits/s, oldest first, at most 60.
-    hist: Vec<(f64, f64)>,
+    pub hist: Vec<(f64, f64)>,
     last: Option<(std::time::Instant, netalp::live::Counter)>,
     first: Option<(std::time::Instant, netalp::live::Counter)>,
     peak: (f64, f64),
 }
 
-#[component]
-fn LivePage() -> Element {
+/// Watches the adapters' traffic while the calling component is shown:
+/// (tracks by counter name, error).
+pub fn use_tracks(paused: Signal<bool>) -> (Signal<BTreeMap<String, Track>>, Signal<Option<String>>) {
     use netalp::live;
-    use std::collections::BTreeMap;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
     let ui = use_ui();
-    let p = ui.pal();
-    let mut picked = use_signal(|| 0usize);
-    let mut paused = use_signal(|| false);
     let mut tracks = use_signal(BTreeMap::<String, Track>::new);
     let mut error = use_signal(|| None::<String>);
     let cancel = use_hook(|| Arc::new(AtomicBool::new(false)));
@@ -2195,27 +2096,43 @@ fn LivePage() -> Element {
             }
         });
     });
-    // Adapters to offer: up and physical, the one in use first.
-    let adapters: Vec<(String, String)> = ui
-        .adapters
+    (tracks, error)
+}
+
+/// Connected physical adapters: (name, counter name).
+pub fn live_adapters(ui: crate::app::Ui) -> Vec<(String, String)> {
+    if crate::app::screenshot_mode() {
+        return vec![("Ethernet".into(), "Ethernet".into()), ("Wi-Fi".into(), "Wi-Fi".into())];
+    }
+    ui.adapters
         .read()
         .as_ref()
         .and_then(|r| r.as_ref().ok())
         .map(|l| l.iter().filter(|a| a.up && !a.is_virtual).map(|a| (a.name.clone(), netalp::live::counter_name(a))).collect())
-        .unwrap_or_default();
-    let adapters = if crate::app::screenshot_mode() { vec![("Ethernet".to_string(), "Ethernet".to_string()), ("Wi-Fi".to_string(), "Wi-Fi".to_string())] } else { adapters };
+        .unwrap_or_default()
+}
+
+#[component]
+fn LivePage() -> Element {
+    use netalp::live;
+    let ui = use_ui();
+    let p = ui.pal();
+    let mut picked = use_signal(|| 0usize);
+    let mut paused = use_signal(|| false);
+    let (tracks, error) = use_tracks(paused);
+    let adapters = live_adapters(ui);
     let idx = picked().min(adapters.len().saturating_sub(1));
     let names: Vec<String> = adapters.iter().map(|a| a.0.clone()).collect();
     let key = adapters.get(idx).map(|a| a.1.clone()).unwrap_or_default();
     let t = tracks.read().get(&key).cloned().unwrap_or_default();
     let now = t.hist.last().copied();
-    let dash = || "—".to_string();
+    let dash = || "-".to_string();
     let (total_rx, total_tx) = match (&t.first, &t.last) {
         (Some((_, f)), Some((_, l))) => (l.rx_bytes.saturating_sub(f.rx_bytes) as f64, l.tx_bytes.saturating_sub(f.tx_bytes) as f64),
         _ => (0.0, 0.0),
     };
     let top = live::nice_max(t.hist.iter().fold(0.0f64, |m, s| m.max(s.0).max(s.1)));
-    let (w, h) = (600.0f64, 150.0f64);
+    let (w, h) = (992.0f64, 150.0f64);
     let pt = |i: usize, v: f64| {
         let x = w - (t.hist.len() - 1 - i) as f64 * (w / 59.0);
         let y = h - 1.0 - (v / top).min(1.0) * (h - 12.0);
@@ -2232,7 +2149,7 @@ fn LivePage() -> Element {
     } else {
         String::new()
     };
-    let fill = if ui.dark.read().to_owned() { "rgba(237,241,247,0.10)" } else { "rgba(7,32,67,0.08)" };
+    let fill = if ui.dark.read().to_owned() { "rgba(61,139,255,0.16)" } else { "rgba(31,102,219,0.12)" };
     let grid = if ui.dark.read().to_owned() { "#26344A" } else { "#D3DBE6" };
     let top_label = live::fmt_bps(top);
     rsx! {
@@ -2271,7 +2188,7 @@ fn LivePage() -> Element {
                     div { style: "display:flex;justify-content:space-between;margin-bottom:6px",
                         span { class: "note", if paused() { {ts("Paused", "Duraklatıldı")} } else { {ts("Last 60 seconds", "Son 60 saniye")} } }
                         span { class: "note", style: "display:flex;align-items:center;gap:6px",
-                            span { style: "width:12px;height:2px;background:{p.text}" }
+                            span { style: "width:12px;height:2px;background:{p.hl}" }
                             {ts("Download", "İndirme")}
                             span { style: "width:12px;height:0;border-top:2px dashed {p.faint};margin-left:8px" }
                             {ts("Upload", "Yükleme")}
@@ -2281,12 +2198,12 @@ fn LivePage() -> Element {
                     if t.hist.len() < 2 {
                         div { class: "empty", style: "height:150px;flex:none", div { {ts("Collecting the first readings…", "İlk ölçümler alınıyor…")} } }
                     } else {
-                        svg { view_box: "0 0 600 150", width: "100%", height: "150",
-                            line { x1: "0", y1: "11", x2: "600", y2: "11", stroke: "{grid}", stroke_width: "1" }
-                            line { x1: "0", y1: "80", x2: "600", y2: "80", stroke: "{grid}", stroke_width: "1" }
-                            line { x1: "0", y1: "149", x2: "600", y2: "149", stroke: "{grid}", stroke_width: "1" }
+                        svg { view_box: "0 0 992 150", width: "100%", height: "150",
+                            line { x1: "0", y1: "11", x2: "992", y2: "11", stroke: "{grid}", stroke_width: "1" }
+                            line { x1: "0", y1: "80", x2: "992", y2: "80", stroke: "{grid}", stroke_width: "1" }
+                            line { x1: "0", y1: "149", x2: "992", y2: "149", stroke: "{grid}", stroke_width: "1" }
                             path { d: "{area}", fill: "{fill}" }
-                            path { d: "{down}", fill: "none", stroke: "{p.text}", stroke_width: "2" }
+                            path { d: "{down}", fill: "none", stroke: "{p.hl}", stroke_width: "2" }
                             path { d: "{up}", fill: "none", stroke: "{p.faint}", stroke_width: "1.5", stroke_dasharray: "4 3" }
                         }
                         div { style: "display:flex;justify-content:space-between;margin-top:2px",
@@ -2337,7 +2254,7 @@ fn EthernetPage() -> Element {
                 Seg { items: names.clone(), on: idx, onpick: move |i| picked.set(i) }
             }
             if let Some(at) = at {
-                span { class: "note", style: "margin-bottom:9px", {t!("Updated {at}", "Güncellendi {at}")} }
+                span { class: "note", {t!("Updated {at}", "Güncellendi {at}")} }
             }
             button { class: btn("btn", loading || watching), onclick: move |_| ui.load_ethernet(),
                 Icon { name: "refresh", color: p.text.to_string(), size: 15, weight: 2.0 }
@@ -2366,7 +2283,7 @@ fn EthernetPage() -> Element {
                     let f = findings(&l, watch.as_ref());
                     let (headline, detail) = verdict(&l, &f, watch.is_some());
                     let c = l.counters;
-                    let dash = || "—".to_string();
+                    let dash = || "-".to_string();
                     let w = |v: fn(&netalp::ethernet::Counters) -> u64| watch.as_ref().map(|c| fmt_count(v(c))).unwrap_or_else(dash);
                     let name = l.name.clone();
                     rsx! {
@@ -2392,7 +2309,7 @@ fn EthernetPage() -> Element {
                             }
                         }
                         div { style: "display:flex;justify-content:space-between;align-items:center",
-                            div { class: "cap", style: "margin:0 0 0 4px", {ts("Errors and dropped packets", "Hatalar ve düşen paketler")} }
+                            div { class: "cap", style: "margin:0", {ts("Errors and dropped packets", "Hatalar ve düşen paketler")} }
                             button { class: btn("btn sm", watching || !l.connected), onclick: move |_| ui.watch_ethernet(name.clone()),
                                 if watching { {ts("Watching… 10 s", "İzleniyor… 10 sn")} } else { {ts("Watch for 10 seconds", "10 saniye izle")} }
                             }
@@ -2457,12 +2374,24 @@ fn Devices() -> Element {
     let loading = *ui.devices_loading.read();
     let at = ui.devices_at.read().clone();
     let state = ui.devices.read().clone();
+    // MAC address of the device being named, and the text typed so far.
+    let mut editing = use_signal(|| crate::app::dev_flag("NETALP_DEV_FORM").then(|| "E6:02:9A:31:7B:55".to_string()));
+    let mut draft = use_signal(|| if editing.peek().is_some() { "Ayşe'nin telefonu".to_string() } else { String::new() });
+    let mut save = move |name: Option<String>| {
+        let Some(mac) = editing.peek().clone() else { return };
+        // The router's own name, left as it was, isn't a name the user gave.
+        let same = matches!(&*ui.devices.peek(), Some(Ok(lan)) if lan.find(&mac).is_some_and(|d| d.name == name));
+        let name = name.filter(|_| !same);
+        if ui.name_device(&mac, name) {
+            editing.set(None);
+        }
+    };
     rsx! {
         Head {
             title: ts("Local devices", "Yerel cihazlar").to_string(),
-            sub: ts("See what else is on your network.", "Ağınızda başka nelerin olduğunu görün.").to_string(),
+            sub: ts("See what else is on your network and give devices your own names.", "Ağınızda başka nelerin olduğunu görün, cihazlara kendi adınızı verin.").to_string(),
             if let Some(at) = at {
-                span { class: "note", style: "margin-bottom:9px", {t!("Updated {at}", "Güncellendi {at}")} }
+                span { class: "note", {t!("Updated {at}", "Güncellendi {at}")} }
             }
             button { class: btn("btn", loading), onclick: move |_| ui.load_devices(),
                 Icon { name: "refresh", color: p.text.to_string(), size: 15, weight: 2.0 }
@@ -2490,7 +2419,7 @@ fn Devices() -> Element {
                             div { class: "stat", div { class: "k", {ts("Devices seen", "Görülen cihaz")} } div { class: "v", "{total}" }
                                 div { class: "s", {t!("{active} active now", "{active} tanesi şu an etkin")} } }
                             div { class: "stat", div { class: "k", {ts("Router", "Modem")} }
-                                div { class: "v mono", {router.as_ref().map(|r| r.0.clone()).unwrap_or_else(|| "—".into())} }
+                                div { class: "v", {router.as_ref().map(|r| r.0.clone()).unwrap_or_else(|| "-".into())} }
                                 div { class: "s", {match router.map(|r| r.1) {
                                     Some(State::Active) => ts("answering", "yanıt veriyor"),
                                     Some(_) => ts("seen", "görüldü"),
@@ -2504,30 +2433,88 @@ fn Devices() -> Element {
                                 span { class: "grow", {ts("Name", "Ad")} }
                                 span { class: "mac", {ts("MAC address", "MAC adresi")} }
                                 span { class: "st", {ts("State", "Durum")} }
+                                span { class: "pen" }
                             }
                             for d in lan.devices.iter() {
+                                if d.can_rename() && *editing.read() == d.mac {
+                                    div { key: "edit-{d.ip}", class: "naming",
+                                        div { class: "who",
+                                            span { class: "mono", "{d.ip}" }
+                                            span { class: "router", {d.name.clone().unwrap_or_default()} }
+                                            span { class: "mono val", {d.mac.clone().unwrap_or_default()} }
+                                            if d.private_mac() { span { class: "val pm", {ts("private", "gizli")} } }
+                                        }
+                                        div { class: "edit",
+                                            span { class: "val", {ts("Name", "Ad")} }
+                                            div { class: "field",
+                                                input { r#type: "text", value: "{draft}", maxlength: "{netalp::devices::NAME_MAX}",
+                                                    aria_label: ts("Device name", "Cihaz adı"),
+                                                    oninput: move |e| draft.set(e.value()),
+                                                    onkeydown: move |e| match e.key() {
+                                                        dioxus_html::Key::Enter => save(netalp::devices::clean_name(&draft.peek())),
+                                                        dioxus_html::Key::Escape => editing.set(None),
+                                                        _ => {}
+                                                    },
+                                                }
+                                            }
+                                            if d.custom.is_some() {
+                                                button { class: "btn", onclick: move |_| save(None), {ts("Reset name", "Adı sıfırla")} }
+                                            }
+                                            button { class: "btn", onclick: move |_| editing.set(None), {ts("Cancel", "Vazgeç")} }
+                                            button { class: "btn pri", onclick: move |_| save(netalp::devices::clean_name(&draft.peek())), {ts("Save", "Kaydet")} }
+                                        }
+                                        if d.private_mac() {
+                                            p { class: "note", style: "margin-top:8px",
+                                                {ts(
+                                                    "This device hides its hardware address. If that address changes, the name you gave is lost.",
+                                                    "Bu cihaz donanım adresini gizliyor. Adresi değişirse verdiğiniz ad kaybolur.",
+                                                )}
+                                            }
+                                        }
+                                    }
+                                } else {
                                 div { key: "{d.ip}", class: if d.state == State::Seen { "row dim" } else { "row" },
                                     span { class: "ip mono", "{d.ip}" }
-                                    span { class: "grow", style: "display:flex;align-items:center;gap:8px;min-width:0",
-                                        span { class: if d.name.is_some() || d.is_self { "lbl ell" } else { "val ell" },
-                                            {if d.is_self { ts("This computer", "Bu bilgisayar").to_string() } else { d.name.clone().unwrap_or_else(|| ts("No name", "Adsız").to_string()) }}
+                                    span { class: "grow named",
+                                        div { style: "min-width:0",
+                                            div { class: if d.name.is_some() || d.custom.is_some() || d.is_self { "lbl ell" } else { "val ell" },
+                                                {if d.is_self { ts("This computer", "Bu bilgisayar").to_string() } else { d.custom.clone().or_else(|| d.name.clone()).unwrap_or_else(|| ts("No name", "Adsız").to_string()) }}
+                                            }
+                                            if let (Some(_), Some(n)) = (&d.custom, &d.name) {
+                                                div { class: "note ell", "{n}" }
+                                            }
                                         }
                                         if d.is_router { span { class: "tag", {ts("Router", "Modem")} } }
                                         if d.is_self { span { class: "tag line", {ts("You", "Siz")} } }
                                     }
                                     span { class: "mac",
-                                        span { class: "mono val", {d.mac.clone().unwrap_or_else(|| "—".into())} }
+                                        span { class: "mono val", {d.mac.clone().unwrap_or_else(|| "-".into())} }
                                         if d.private_mac() && !d.is_self { span { class: "val pm", {ts("private", "gizli")} } }
                                     }
-                                    span { class: "st val", {if d.is_self { "—" } else { state_text(d.state) }} }
+                                    span { class: "st val", {if d.is_self { "-" } else { state_text(d.state) }} }
+                                    span { class: "pen",
+                                        if d.can_rename() {
+                                            button { class: "iconbtn", title: ts("Edit name", "Adı düzenle"), "aria-label": ts("Edit name", "Adı düzenle"),
+                                                onclick: {
+                                                    let (mac, now) = (d.mac.clone(), d.custom.clone().or_else(|| d.name.clone()).unwrap_or_default());
+                                                    move |_| {
+                                                        draft.set(now.clone());
+                                                        editing.set(mac.clone());
+                                                    }
+                                                },
+                                                Icon { name: "pen", color: p.muted.to_string(), size: 15, weight: 2.0 }
+                                            }
+                                        }
+                                    }
+                                }
                                 }
                             }
                         }
                         div { style: "display:flex;gap:12px;align-items:flex-start",
                             p { class: "note grow", style: "flex:1",
                                 {ts(
-                                    "This list comes from your computer's memory of devices it talked to recently (the neighbor table); Netalp doesn't scan the network, so sleeping devices may be missing. Names are asked from your router. \"Private\" means the device hides its hardware address, as phones do by default.",
-                                    "Bu liste, bilgisayarınızın yakın zamanda iletişim kurduğu cihazları tuttuğu komşu tablosundan gelir; Netalp ağı taramaz, bu yüzden uykudaki cihazlar eksik olabilir. Adlar modeminize sorulur. \"Gizli\", cihazın donanım adresini sakladığı anlamına gelir; telefonlar varsayılan olarak bunu yapar.",
+                                    "This list comes from your computer's memory of devices it talked to recently (the neighbor table); Netalp doesn't scan the network, so sleeping devices may be missing. Names are asked from your router; names you give stay on this computer and don't change the device's own name. \"Private\" means the device hides its hardware address, as phones do by default.",
+                                    "Bu liste, bilgisayarınızın yakın zamanda iletişim kurduğu cihazları tuttuğu komşu tablosundan gelir; Netalp ağı taramaz, bu yüzden uykudaki cihazlar eksik olabilir. Adlar modeminize sorulur; sizin verdiğiniz adlar yalnızca bu bilgisayarda saklanır ve cihazın kendi adını değiştirmez. \"Gizli\", cihazın donanım adresini sakladığı anlamına gelir; telefonlar varsayılan olarak bunu yapar.",
                                 )}
                             }
                             button { class: "btn sm", style: "flex:none", onclick: move |_| ui.copy(report.clone()),
@@ -2557,7 +2544,7 @@ fn HostsPage() -> Element {
     use netalp::hosts;
     let ui = use_ui();
     let p = ui.pal();
-    let mut tab = use_signal(|| 0usize);
+    let mut tab = use_signal(dev_tab);
     let mut file = use_signal(|| None::<Result<HostsFile, String>>);
     let mut work = use_signal(|| None::<hosts::Hosts>);
     let mut changes = use_signal(|| 0usize);
@@ -2645,21 +2632,23 @@ fn HostsPage() -> Element {
             if tab() == 1 {
                 div { class: "note", "{path}" }
                 div { class: "group", style: "padding:12px 16px",
-                    pre { class: "mono", style: "margin:0;white-space:pre-wrap;user-select:text", "{f.text}" }
+                    pre { class: "mono", style: "margin:0;white-space:pre-wrap;user-select:text", {f.text.replace('\r', "").replace('\t', "    ").trim_end().to_string()} }
                 }
             } else {
-                div { style: "display:flex;gap:8px;align-items:flex-start",
+                div { style: "display:flex;gap:8px;align-items:flex-end",
                     div { class: if err().is_some() { "field err" } else { "field" }, style: "flex:1",
+                        span { class: "l", {ts("Name, e.g. ads.example.com", "Ad, örn. ads.example.com")} }
                         input { r#type: "text", value: "{name}", placeholder: ts("Name, e.g. ads.example.com", "Ad, örn. ads.example.com"),
                             oninput: move |e| name.set(e.value()) }
                     }
                     div { class: "field", style: "flex:none;width:170px",
+                        span { class: "l", {ts("Address", "Adres")} }
                         input { r#type: "text", value: "{ip}", oninput: move |e| ip.set(e.value()) }
                     }
                     button { class: btn("btn", busy || demo), style: "flex:none", onclick: add, {ts("Add", "Ekle")} }
                 }
                 if let Some(e) = err() {
-                    span { class: "note", style: "font-weight:600;color:var(--text)", "{e}" }
+                    span { class: "note", style: "font-weight:600;color:var(--bad)", "{e}" }
                 } else {
                     span { class: "note",
                         {ts(
@@ -2669,9 +2658,10 @@ fn HostsPage() -> Element {
                     }
                 }
                 div { style: "display:flex;justify-content:space-between;align-items:center",
-                    div { class: "cap", style: "margin:0 0 0 4px", {t!("Entries · {total}", "Kayıtlar · {total}")} }
+                    div { class: "cap", style: "margin:0", {t!("Entries · {total}", "Kayıtlar · {total}")} }
                     if total > 6 {
-                        div { class: "search", style: "width:200px",
+                        div { class: "search", style: "width:220px",
+                            Icon { name: "search", color: p.faint.to_string(), size: 15, weight: 2.0 }
                             input { r#type: "text", value: "{filter}", placeholder: ts("Filter", "Filtrele"), oninput: move |e| filter.set(e.value()) }
                         }
                     }
@@ -2683,7 +2673,7 @@ fn HostsPage() -> Element {
                     for (i, e) in entries {
                         div { key: "{i}", class: if !e.enabled && !e.is_system() { "row off" } else { "row" },
                             if e.is_system() {
-                                span { class: "lock", title: ts("System entry", "Sistem kaydı"), "—" }
+                                span { class: "lock", title: ts("System entry", "Sistem kaydı"), "-" }
                             } else {
                                 button { class: if e.enabled { "switch sm on" } else { "switch sm" }, role: "switch",
                                     onclick: { let on = !e.enabled; move |_| apply(&move |h: &mut hosts::Hosts| h.set_enabled(i, on)) },
@@ -2801,7 +2791,7 @@ fn Adapters() -> Element {
             title: ts("Adapters", "Bağdaştırıcılar").to_string(),
             sub: ts("Everything about your network adapters.", "Ağ bağdaştırıcılarınızla ilgili her şey.").to_string(),
             if let Some(at) = at {
-                span { class: "note", style: "margin-bottom:9px", {t!("Updated {at}", "Güncellendi {at}")} }
+                span { class: "note", {t!("Updated {at}", "Güncellendi {at}")} }
             }
             button { class: btn("btn", loading), onclick: move |_| ui.load_adapters(),
                 Icon { name: "refresh", color: p.text.to_string(), size: 15, weight: 2.0 }
@@ -2858,7 +2848,7 @@ fn Adapters() -> Element {
                                     }
                                 }
                                 if virtual_count > 0 {
-                                    a { class: "note", style: "display:block;margin:10px 4px 0",
+                                    a { class: "note", style: "display:block;margin:10px 0 0",
                                         onclick: move |_| show_virtual.set(!show_virtual()),
                                         if show_virtual() {
                                             {ts("Hide virtual adapters", "Sanal bağdaştırıcıları gizle")}
@@ -2893,7 +2883,7 @@ fn adapter_line(a: &netalp::adapters::Adapter) -> String {
 fn AdapterDetail(a: netalp::adapters::Adapter) -> Element {
     let ui = use_ui();
     let p = ui.pal();
-    let dash = "—".to_string();
+    let dash = "-".to_string();
     let join = |v: &[String]| if v.is_empty() { dash.clone() } else { v.join(", ") };
     let kind = netalp::adapters::kind_name(a.kind, a.is_virtual);
     let mac = a.mac.clone();
@@ -2908,7 +2898,7 @@ fn AdapterDetail(a: netalp::adapters::Adapter) -> Element {
                     Icon { name: "copy", color: p.faint.to_string(), size: 13 }
                 }
             },
-            None => rsx! { span { class: "val", "—" } },
+            None => rsx! { span { class: "val", "-" } },
         }
     };
     rsx! {
@@ -2934,7 +2924,7 @@ fn AdapterDetail(a: netalp::adapters::Adapter) -> Element {
         div { class: "cap", style: "margin-top:14px", "IPv6" }
         div { class: "group",
             if a.ipv6.is_empty() {
-                div { class: "row", span { class: "grow lbl", {ts("Addresses", "Adresler")} } span { class: "val", "—" } }
+                div { class: "row", span { class: "grow lbl", {ts("Addresses", "Adresler")} } span { class: "val", "-" } }
             }
             for (i, ip) in a.ipv6.iter().enumerate() {
                 div { key: "{i}", class: "row",
@@ -2962,7 +2952,7 @@ fn Dns() -> Element {
     let ui = use_ui();
     let p = ui.pal();
     let busy = ui.is_busy();
-    let mut tab = use_signal(|| 0usize);
+    let mut tab = use_signal(dev_tab);
     let in_use = ui.current.read().as_ref().and_then(|r| r.as_ref().ok()).and_then(diagnose::in_use);
     let mut pick = use_signal(|| None::<Option<DnsProvider>>);
     let chosen = pick().or(in_use).unwrap_or(Some(DnsProvider::Cloudflare));
@@ -3237,7 +3227,7 @@ fn Activity() -> Element {
     let log = ui.log.read().clone();
     let all = log
         .iter()
-        .map(|e| format!("[{}] {} — {}\n{}", e.time, if e.ok { "OK" } else { "FAILED" }, e.title, e.detail))
+        .map(|e| format!("[{}] {}: {}\n{}", e.time, if e.ok { "OK" } else { "FAILED" }, e.title, e.detail))
         .collect::<Vec<_>>()
         .join("\n\n");
     let empty = log.is_empty();
@@ -3266,7 +3256,7 @@ fn Activity() -> Element {
                             div { class: "row click", onclick: move |_| open.set(if open() == Some(i) { None } else { Some(i) }),
                                 span { class: if e.ok { "mark ok" } else { "mark bad" },
                                     if e.ok {
-                                        Icon { name: "check", color: p.text.to_string(), size: 12, weight: 3.0 }
+                                        Icon { name: "check", color: p.ok.to_string(), size: 12, weight: 3.0 }
                                     } else {
                                         "!"
                                     }
@@ -3301,7 +3291,7 @@ fn Settings() -> Element {
     let folder = if crate::app::screenshot_mode() {
         r"C:\Users\you\AppData\Roaming\netalp".to_string()
     } else {
-        netalp::settings::config_dir().map(|d| d.display().to_string()).unwrap_or_else(|| "—".into())
+        netalp::settings::config_dir().map(|d| d.display().to_string()).unwrap_or_else(|| "-".into())
     };
     let copy_folder = folder.clone();
     let themes = vec![ts("System", "Sistem").to_string(), ts("Light", "Açık").to_string(), ts("Dark", "Koyu").to_string()];
@@ -3361,71 +3351,101 @@ fn Settings() -> Element {
 
 #[component]
 fn About() -> Element {
+    use netalp::third_party as tp;
     let ui = use_ui();
     let p = ui.pal();
-    let comps = netalp::third_party::components();
-    let ids = netalp::third_party::license_ids(comps.iter().copied());
-    let list = comps.iter().map(|c| format!("{} {} — {}", c.name, c.version, c.license)).collect::<Vec<_>>().join("\n");
+    let comps = tp::components();
+    let ids = tp::license_ids(comps.iter().copied());
+    let list = comps.iter().map(|c| format!("{} {} · {}", c.name, c.version, c.license)).collect::<Vec<_>>().join("\n");
     let total = comps.len();
     let version = env!("CARGO_PKG_VERSION");
-    let links: [(&str, &'static str); 3] = [
-        (ts("Source", "Kaynak kodu"), netalp::third_party::REPOSITORY_URL),
-        (ts("Privacy", "Gizlilik"), netalp::third_party::PRIVACY_URL),
-        (ts("Support", "Destek ol"), netalp::DONATE_URL),
+    let copyright = tp::app_copyright();
+    let spdx = move |id: String| {
+        if let Err(e) = netalp::open_url(&tp::spdx_url(&id)) {
+            ui.notify(false, format!("{e:#}"));
+        }
+    };
+    let promises = [
+        ("user", ts("No account", "Hesap yok"), ts("Every feature works without signing up.", "Tüm özellikler kayıt olmadan çalışır.")),
+        ("eye", ts("No telemetry", "Telemetri yok"), ts("No usage data or analytics are sent.", "Kullanım verisi ve analiz gönderilmez.")),
+        ("shield", ts("You decide", "Karar sizde"), ts("Your network settings change only when you ask.", "Ağ ayarlarınız yalnızca siz isteyince değişir.")),
     ];
     rsx! {
-        Head {
-            title: Page::About.title().to_string(),
-            sub: ts("Version, privacy and licenses.", "Sürüm, gizlilik ve lisanslar.").to_string(),
-        }
-        div { class: "content",
-            div { style: "display:flex;align-items:center;gap:16px",
-                Emblem { size: 56, ink: p.text.to_string() }
-                div { style: "flex:1",
-                    div { style: "font-size:18px;font-weight:600", "Netalp {version}" }
-                    div { class: "val", {t!("Network Management Utility by NidusByte · MIT License · {}", "NidusByte ağ yönetim aracı · MIT Lisansı · {}", netalp::os_name())} }
+        div { class: "board about",
+            div { class: "tile brand",
+                Emblem { size: 84, ink: p.text.to_string() }
+                div { class: "who",
+                    div { style: "display:flex;align-items:center",
+                        span { class: "name", "Netalp" }
+                        span { class: "ver", "{version}" }
+                    }
+                    div { class: "motto", "Strength in Every Connection." }
+                    div { class: "val", {ts("Network management utility by NidusByte", "NidusByte ağ yönetim aracı")} }
                 }
-                for (label, url) in links {
-                    a { key: "{url}", style: "display:flex;align-items:center;gap:4px;font-size:13px", onclick: move |_| ui.open(url),
-                        "{label}"
-                        Icon { name: "ext", color: p.text.to_string(), size: 12, weight: 2.0 }
+                button { class: "btn", onclick: move |_| ui.open(netalp::DONATE_URL),
+                    Icon { name: "heart", color: p.text.to_string(), size: 15, weight: 2.0 }
+                    {ts("Support", "Destek ol")}
+                }
+                button { class: "btn pri", onclick: move |_| ui.open(tp::REPOSITORY_URL),
+                    Icon { name: "code", color: "#FFFFFF".to_string(), size: 15, weight: 2.0 }
+                    {ts("Source code", "Kaynak kodu")}
+                }
+            }
+            div { class: "line", style: "flex:none",
+                for (icon, title, text) in promises {
+                    div { key: "{icon}", class: "tile promise",
+                        // The row keeps the icon its own size: a column would stretch it.
+                        div { style: "display:flex;height:22px;flex:none", Icon { name: icon, color: p.hl.to_string(), size: 22 } }
+                        div { class: "t", "{title}" }
+                        div { class: "val", "{text}" }
                     }
                 }
             }
-            p { class: "note", style: "font-size:13.5px;color:var(--muted)",
-                {ts(
-                    "No account, no telemetry, no analytics. Netalp only changes your network settings when you ask it to, and opens links only when you click them.",
-                    "Hesap yok, telemetri yok, analiz yok. Netalp ağ ayarlarınızı yalnızca siz istediğinizde değiştirir, bağlantıları yalnızca siz tıkladığınızda açar.",
-                )}
-            }
-            div {
-                div { class: "caprow",
-                    span { class: "cap", {t!("Open source components · {total}", "Açık kaynak bileşenler · {total}")} }
-                    button { class: "btn sm", onclick: move |_| ui.copy(list.clone()),
-                        Icon { name: "copy", color: p.text.to_string(), size: 14, weight: 2.0 }
-                        {ts("Copy component list", "Bileşen listesini kopyala")}
-                    }
+            div { class: "line", style: "flex:1",
+                div { class: "tile facts", style: "flex:5",
+                    div { class: "h", {ts("Application", "Uygulama")} }
+                    div { class: "r", span { {ts("Version", "Sürüm")} } b { "{version}" } }
+                    div { class: "r", span { {ts("System", "Sistem")} } b { {netalp::os_name()} } }
+                    div { class: "r", span { {ts("Publisher", "Yayımcı")} } b { "NidusByte" } }
+                    div { class: "r", span { {ts("License", "Lisans")} } a { onclick: move |_| spdx(tp::APP_LICENSE.to_string()), {tp::APP_LICENSE} } }
+                    div { class: "r", span { {ts("Privacy", "Gizlilik")} } a { onclick: move |_| ui.open(tp::PRIVACY_URL), {ts("Read the policy", "Politikayı oku")} } }
+                    div { class: "r", span { {ts("Help", "Yardım")} } a { onclick: move |_| ui.open(tp::ISSUES_URL), {ts("Report an issue", "Sorun bildir")} } }
                 }
-                p { style: "margin:6px 4px 0;font-size:13.5px;line-height:1.6",
-                    {t!("Netalp is built with {total} open source components. They come under these licenses: ", "Netalp, {total} açık kaynak bileşenle yapıldı. Bunlar şu lisanslarla gelir: ")}
-                    for (i, id) in ids.iter().enumerate() {
-                        span { key: "{id}",
-                            // Only ", " separators: Blitz drops spaces around links in other
-                            // forms (" and " rendered as "ISCandNCSA").
-                            if i > 0 {
-                                ", "
+                div { class: "tile", style: "flex:7",
+                    div { style: "display:flex;align-items:baseline;justify-content:space-between",
+                        span { class: "h", {ts("Open source", "Açık kaynak")} }
+                        span { class: "val", {t!("{total} components", "{total} bileşen")} }
+                    }
+                    p { class: "lic",
+                        {ts("Netalp is built with open source components. They come under these licenses: ", "Netalp açık kaynak bileşenlerle yapıldı. Bunlar şu lisanslarla gelir: ")}
+                        for (i, id) in ids.iter().enumerate() {
+                            span { key: "{id}",
+                                // Only ", " separators: Blitz drops spaces around links in other
+                                // forms (" and " rendered as "ISCandNCSA").
+                                if i > 0 {
+                                    ", "
+                                }
+                                a { onclick: { let id = id.clone(); move |_| spdx(id.clone()) }, "{id}" }
                             }
-                            a { onclick: { let url = netalp::third_party::spdx_url(id); move |_| if let Err(e) = netalp::open_url(&url) { ui.notify(false, format!("{e:#}")) } }, "{id}" }
+                        }
+                        "."
+                    }
+                    p { class: "note", style: "margin-top:10px;flex:1",
+                        {ts("Each component keeps its own license. The full texts also ship with every download.", "Her bileşen kendi lisansıyla gelir. Metinlerin tamamı her indirmede de bulunur.")}
+                    }
+                    div { style: "display:flex;gap:8px",
+                        button { class: "btn sm", onclick: move |_| ui.open(tp::NOTICES_URL),
+                            Icon { name: "ext", color: p.text.to_string(), size: 14, weight: 2.0 }
+                            {ts("License texts", "Lisans metinleri")}
+                        }
+                        button { class: "btn sm", onclick: move |_| ui.copy(list.clone()),
+                            Icon { name: "copy", color: p.text.to_string(), size: 14, weight: 2.0 }
+                            {ts("Copy the list", "Listeyi kopyala")}
                         }
                     }
-                    "."
-                }
-                p { class: "note", style: "margin:8px 4px 0",
-                    {ts("Each component keeps its own license. Which component uses which license, and the full license texts, are in ", "Her bileşen kendi lisansıyla gelir. Hangi bileşenin hangi lisansla geldiği ve lisans metinlerinin tamamı ")}
-                    a { onclick: move |_| ui.open(netalp::third_party::NOTICES_URL), "THIRD_PARTY_NOTICES" }
-                    {ts(", which also ships with every download.", " dosyasında; bu dosya her indirmede de var.")}
                 }
             }
+            div { class: "foot", {t!("© {copyright} · Free software under the GNU GPL, version 3 · No warranty", "© {copyright} · GNU GPL sürüm 3 ile özgür yazılım · Garanti verilmez")} }
         }
     }
 }

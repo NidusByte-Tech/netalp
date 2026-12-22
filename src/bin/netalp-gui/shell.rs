@@ -10,11 +10,39 @@ use blitz_shell::{create_default_event_loop, BlitzApplication, BlitzShellEvent, 
 use anyrender_vello::VelloWindowRenderer;
 use dioxus_core::{provide_context, Element, ScopeId, VirtualDom};
 use dioxus_native_dom::{DioxusDocument, DocumentConfig};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::task::{Poll, Waker};
 use winit::application::ApplicationHandler;
-use winit::event::{StartCause, WindowEvent};
+use winit::event::{ElementState, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoopProxy};
+use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
 use winit::window::{Window, WindowAttributes, WindowId};
+
+/// Ctrl+K (Cmd+K on macOS). Key events reach only the focused element, so the
+/// shell catches this one and wakes the task waiting in [`search_key`].
+static SEARCH_KEY: Mutex<(bool, Option<Waker>)> = Mutex::new((false, None));
+/// Set by [`focus_search`] until the search field exists and has the focus.
+static FOCUS_SEARCH: AtomicBool = AtomicBool::new(false);
+pub const SEARCH_ID: &str = "search-field";
+
+/// Resolves the next time the search shortcut is pressed.
+pub async fn search_key() {
+    std::future::poll_fn(|cx| {
+        let mut k = SEARCH_KEY.lock().unwrap_or_else(|e| e.into_inner());
+        if std::mem::take(&mut k.0) {
+            return Poll::Ready(());
+        }
+        k.1 = Some(cx.waker().clone());
+        Poll::Pending
+    })
+    .await
+}
+
+/// Moves the keyboard focus to the search field once it is on the page.
+pub fn focus_search() {
+    FOCUS_SEARCH.store(true, Ordering::Relaxed);
+}
 
 /// Window commands for the custom title bar. Available as a context.
 #[derive(Clone)]
@@ -48,6 +76,23 @@ struct App {
     pending: Option<WindowConfig<VelloWindowRenderer>>,
     inner: BlitzApplication<VelloWindowRenderer>,
     proxy: EventLoopProxy<BlitzShellEvent>,
+    mods: ModifiersState,
+}
+
+impl App {
+    fn apply_focus(&mut self) {
+        if !FOCUS_SEARCH.load(Ordering::Relaxed) {
+            return;
+        }
+        for view in self.inner.windows.values_mut() {
+            let doc = view.downcast_doc_mut::<DioxusDocument>();
+            if let Some(id) = doc.inner.get_element_by_id(SEARCH_ID) {
+                doc.inner.set_focus_to(id);
+                FOCUS_SEARCH.store(false, Ordering::Relaxed);
+                view.request_redraw();
+            }
+        }
+    }
 }
 
 impl ApplicationHandler<BlitzShellEvent> for App {
@@ -55,6 +100,7 @@ impl ApplicationHandler<BlitzShellEvent> for App {
         if let Some(config) = self.pending.take() {
             let mut view = View::init(config, event_loop, &self.proxy);
             round_corners(&view.window);
+            fit(&view.window);
             center(&view.window);
             view.window.set_visible(true);
             let ctl = WindowCtl(view.window.clone());
@@ -82,11 +128,43 @@ impl ApplicationHandler<BlitzShellEvent> for App {
         if matches!(event, WindowEvent::CloseRequested) {
             std::process::exit(0);
         }
+        if let WindowEvent::ModifiersChanged(m) = &event {
+            self.mods = m.state();
+        }
+        if let WindowEvent::KeyboardInput { event: key, .. } = &event {
+            let ctrl = if cfg!(target_os = "macos") { self.mods.super_key() } else { self.mods.control_key() };
+            if ctrl && !self.mods.alt_key() && key.physical_key == PhysicalKey::Code(KeyCode::KeyK) {
+                if key.state == ElementState::Pressed && !key.repeat {
+                    let mut k = SEARCH_KEY.lock().unwrap_or_else(|e| e.into_inner());
+                    k.0 = true;
+                    let waker = k.1.take();
+                    drop(k);
+                    if let Some(w) = waker {
+                        w.wake();
+                    }
+                }
+                return;
+            }
+        }
         self.inner.window_event(event_loop, id, event);
+        self.apply_focus();
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: BlitzShellEvent) {
         self.inner.user_event(event_loop, event);
+        self.apply_focus();
+    }
+}
+
+/// Makes the window smaller on screens it doesn't fit (it can't be resized by
+/// hand), leaving room for a taskbar.
+fn fit(window: &Window) {
+    let Some(m) = window.current_monitor().or_else(|| window.primary_monitor()) else { return };
+    let (area, size) = (m.size(), window.inner_size());
+    let bar = (56.0 * m.scale_factor()) as u32;
+    let (w, h) = (size.width.min(area.width), size.height.min(area.height.saturating_sub(bar)));
+    if (w, h) != (size.width, size.height) && w > 0 && h > 0 {
+        let _ = window.request_inner_size(winit::dpi::PhysicalSize::new(w, h));
     }
 }
 
@@ -108,7 +186,7 @@ pub fn launch(root: fn() -> Element, attributes: WindowAttributes) {
     let doc = DioxusDocument::new(vdom, DocumentConfig::default());
     let renderer = VelloWindowRenderer::new();
     let config = WindowConfig::with_attributes(Box::new(doc) as _, renderer, attributes);
-    let mut app = App { pending: Some(config), inner: BlitzApplication::new(proxy.clone()), proxy };
+    let mut app = App { pending: Some(config), inner: BlitzApplication::new(proxy.clone()), proxy, mods: ModifiersState::empty() };
     event_loop.run_app(&mut app).expect("event loop failed");
 }
 

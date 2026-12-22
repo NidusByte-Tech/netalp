@@ -1,6 +1,6 @@
 # Privacy Policy
 
-_Last updated: 12 December 2026 · applies to Netalp 0.12.0 and later, and to the same app named Asbrun (0.8.0–0.11.0) and NetFix (before 0.8.0)_
+_Last updated: 22 December 2026 · applies to Netalp 0.12.0 and later, and to the same app named Asbrun (0.8.0–0.11.0) and NetFix (before 0.8.0)_
 
 Netalp is a desktop and command-line tool that works entirely on your own computer. This policy
 explains what it does, and doesn't do, with your data.
@@ -42,11 +42,11 @@ Netalp makes **no network requests in the background**. Seven things you start c
 | What | When | Notes |
 |---|---|---|
 | Your network settings | Only when you use them | A new DNS provider (Google Public DNS, Cloudflare DNS or OpenDNS) or proxy that you choose will handle your computer's traffic from then on, under that provider's own privacy policy. Renewing the IP address talks to your router's DHCP server. |
-| Smart repair checks | Only when you run them | To test your connection, Netalp opens a connection to `1.1.1.1` and `8.8.8.8` (port 443, Cloudflare and Google), closes it without sending data, and looks up `example.com` through your DNS server, then connects to it the same way. The results stay in memory. |
+| Smart repair checks | Only when you run them | To test your connection, Netalp opens a connection to `1.1.1.1` and `8.8.8.8` (port 443, Cloudflare and Google), closes it without sending data, and looks up `example.com` through your DNS server, then connects to it the same way. It also sends a few ping packets to your router and to `1.1.1.1` (including short-lived ones that the first routers on the way answer) to measure the path shown on the dashboard. The adapter and firewall checks only read settings on your computer. The dashboard's *Check now* button runs the same checks. The results stay in memory. |
 | Ping and traceroute | Only when you start them | Netalp sends small ICMP echo packets (ping) to the one host you type or pick, and for traceroute the same packets with increasing hop limits, so each router on the way answers. A host name is first looked up through your DNS server. On macOS and Linux the system `ping` and `traceroute` (or `tracepath`) tools do this. Results stay in memory and in the Activity log of the current session. |
 | DNS benchmark | Only when you run it | Netalp asks your current DNS server, Google Public DNS (`8.8.8.8`), Cloudflare DNS (`1.1.1.1`) and OpenDNS (`208.67.222.222`) for the addresses of 10 popular sites (google.com, youtube.com, wikipedia.org, microsoft.com, apple.com, amazon.com, github.com, cloudflare.com, instagram.com, netflix.com), three times each, over UDP port 53. Nothing else is sent; those providers handle the lookups under their own privacy policies. Results stay in memory and in the Activity log of the current session. |
 | Speed test | Only when you start it | Netalp runs the system `curl` to download test data from and upload test data to Cloudflare's speed test service (`speed.cloudflare.com/__down` and `/__up`), over HTTPS. Depending on your connection speed this is about 20 MB to 1.3 GB. Cloudflare sees your IP address and this traffic, under its own privacy policy. From the replies Netalp reads only the timings and the server location code (for example `FRA`). Unlike Cloudflare's own speed test page, Netalp doesn't send the results to Cloudflare. Results stay in memory and in the Activity log of the current session (and, if you turned on saved history, in History and the speed test's History tab). |
-| Local devices | When you open the page or refresh it | Netalp reads your computer's neighbor (ARP) table, which the system keeps anyway; it doesn't scan the network. To show names, it asks your router (reverse DNS, UDP port 53) for the name of each address in the list, so these lookups stay on your local network. The list stays in memory. |
+| Local devices | When you open the page or refresh it | Netalp reads your computer's neighbor (ARP) table, which the system keeps anyway; it doesn't scan the network. To show names, it asks your router (reverse DNS, UDP port 53) for the name of each address in the list, so these lookups stay on your local network. The list stays in memory; only names you give devices are saved (see below). |
 | Links | Only when you click them | *Buy me a coffee*, *Source code*, *Privacy policy* and *Report an issue* open in your web browser and are subject to those websites' privacy policies. |
 
 ## Data stored on your computer
@@ -62,6 +62,10 @@ Before its first DNS or proxy change, Netalp also saves your **original DNS and 
 to `network-backup.json` in the same folder, so you can restore them. It contains only those
 settings (interface names, DNS server addresses, proxy server and bypass list). It is deleted
 when you restore it or choose *Forget backup*.
+
+When you give a **local device** your own name, Netalp saves that name with the device's MAC address
+to `device-names.json` in the same folder. *Reset name* removes the entry. The names are never sent
+anywhere.
 
 When you turn off an app in the firewall on Windows, Netalp writes the app's file name and the ids
 of the rules it turned off to `firewall-off.json` in the same folder, so it can turn exactly those
@@ -125,7 +129,8 @@ Questions or concerns: open an issue at <https://github.com/berksemerci/netalp/i
   için okur. Sonuçlar bellekte tutulur ve uygulama kapanınca silinir.
 - Hesap, analiz, reklam, takip, telemetri ve güncelleme denetimi yoktur. Netalp hiçbir sunucuya
   kendiliğinden bağlanmaz. Akıllı onarım kontrollerini siz başlattığınızda `1.1.1.1` ve `8.8.8.8`
-  adreslerine bağlanmayı dener ve `example.com` adını çözer; veri gönderilmez.
+  adreslerine bağlanmayı dener ve `example.com` adını çözer; ayrıca yolu ölçmek için modeminize ve `1.1.1.1` adresine
+  birkaç ping paketi yollar. Kişisel veri gönderilmez.
 - Ping ve traceroute'u siz başlattığınızda, yalnızca yazdığınız ya da seçtiğiniz sunucuya küçük
   ICMP paketleri gönderilir. Sonuçlar bellekte ve o oturumun Etkinlik kaydında tutulur.
 - DNS karşılaştırmasını siz başlattığınızda, mevcut DNS sunucunuza ve Google, Cloudflare ve OpenDNS'e

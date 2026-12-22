@@ -1,7 +1,7 @@
 //! Wi-Fi scanning and channel recommendation.
 //!
 //! Scanning is platform specific (`crate::platform::wifi_scan`); everything
-//! else here — band/channel math, interference scoring and advice — is shared
+//! else here (band/channel math, interference scoring and advice) is shared
 //! and unit tested.
 //!
 //! Text parsers for platform tool output live in their own submodules so they

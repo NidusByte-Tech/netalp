@@ -23,7 +23,7 @@ import verify_package  # noqa: E402
 
 VERSION = "1.2.3"
 LICENSE = b"MIT License\n\nCopyright (c) Netalp\n"
-NOTICES = f"Netalp {VERSION} — https://example.invalid/netalp\n=====\n".encode()
+NOTICES = f"Netalp {VERSION} · https://example.invalid/netalp\n=====\n".encode()
 
 
 def layout(platform: str) -> dict:

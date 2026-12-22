@@ -459,7 +459,7 @@ class OutputTest(CrateTest):
         pkg = self.crate("good", files={"LICENSE": mit()}, license="MIT/Apache-2.0")
         doc, _ = self.run_one(pkg)
         comps = tp.platform_components(doc, "linux")
-        args = dict(app_version="9.9.9", app_license_text=mit("2026 Netalp"),
+        args = dict(app_version="9.9.9", app_notice="Copyright (C) 2026 Netalp\n",
                     repository="https://example.invalid/netalp",
                     checksums={("good", "1.0.0"): CHECKSUM}, created="2026-01-01T00:00:00Z")
         a = sbom.dumps(sbom.build(doc, "linux", comps, **args))
@@ -468,6 +468,10 @@ class OutputTest(CrateTest):
         self.assertEqual(d["spdxVersion"], "SPDX-2.3")
         root, good = d["packages"]
         self.assertEqual((root["name"], root["versionInfo"]), ("netalp", "9.9.9"))
+        self.assertEqual((root["licenseDeclared"], root["copyrightText"]),
+                         ("GPL-3.0-only", "Copyright (C) 2026 Netalp"))
+        self.assertIn(f'license = "{sbom.APP_LICENSE}"',
+                      (tp.ROOT / "Cargo.toml").read_text(encoding="utf-8"))
         self.assertEqual(good["licenseDeclared"], "MIT OR Apache-2.0")
         self.assertEqual(good["licenseConcluded"], "MIT")
         self.assertEqual(good["checksums"][0]["checksumValue"], CHECKSUM)
@@ -479,11 +483,12 @@ class OutputTest(CrateTest):
     def test_text_output_lists_used_under_copyright_and_linkage(self):
         pkg = self.crate("good", files={"LICENSE": mit()}, license="MIT OR Apache-2.0")
         doc, _ = self.run_one(pkg)
-        (self.tmp / "LICENSE").write_text("MIT License\n", encoding="utf-8")
+        (self.tmp / "LICENSE").write_text("GPL\n", encoding="utf-8")
+        (self.tmp / "COPYRIGHT").write_text("Copyright (C) 2026 Netalp\n", encoding="utf-8")
         (self.tmp / "Cargo.toml").write_text('version = "1.0.0"\n', encoding="utf-8")
         with mock.patch.object(tp, "ROOT", self.tmp):
             text = tp.notices_text(doc, "linux")
-        self.assertIn("good 1.0.0 — MIT OR Apache-2.0\nUsed under: MIT\nLinkage: static\n", text)
+        self.assertIn("good 1.0.0 · MIT OR Apache-2.0\nUsed under: MIT\nLinkage: static\n", text)
         self.assertIn("Copyright (c) 2020 Jane Doe\n", text)
 
 

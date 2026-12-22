@@ -4,9 +4,13 @@
 //! devices this computer has talked to recently. Netalp doesn't scan the
 //! network. Names are asked from the router (reverse DNS), so those lookups
 //! stay on the local network. IPv4 only.
+//!
+//! The user can give devices names of their own. They are kept by MAC address
+//! in `device-names.json` in the config folder, on this computer only.
 
 use crate::adapters::{Adapter, Kind};
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
+use std::collections::BTreeMap;
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::time::{Duration, Instant};
 
@@ -33,12 +37,21 @@ pub struct Device {
     pub ip: Ipv4Addr,
     pub mac: Option<String>,
     pub state: State,
+    /// The name the router gives.
     pub name: Option<String>,
+    /// The name the user gave.
+    pub custom: Option<String>,
     pub is_router: bool,
     pub is_self: bool,
 }
 
 impl Device {
+    /// Names are kept by MAC address, so only a device with one can get a
+    /// name; this computer is always "This computer".
+    pub fn can_rename(&self) -> bool {
+        self.mac.is_some() && !self.is_self
+    }
+
     /// The MAC is locally administered: phones and laptops use such random
     /// "private" addresses instead of their hardware address.
     pub fn private_mac(&self) -> bool {
@@ -63,6 +76,19 @@ pub struct Lan {
 impl Lan {
     pub fn active(&self) -> usize {
         self.devices.iter().filter(|d| d.state == State::Active && !d.is_self).count()
+    }
+    /// The device with this IP or MAC address.
+    pub fn find(&self, address: &str) -> Option<&Device> {
+        match crate::adapters::normalize_mac(address) {
+            Some(mac) => self.devices.iter().find(|d| d.mac.as_deref() == Some(&mac)),
+            None => address.trim().parse().ok().and_then(|ip: Ipv4Addr| self.devices.iter().find(|d| d.ip == ip)),
+        }
+    }
+    /// Shows a name the user just gave (or its removal).
+    pub fn apply_name(&mut self, mac: &str, name: Option<&str>) {
+        for d in self.devices.iter_mut().filter(|d| d.can_rename() && d.mac.as_deref() == Some(mac)) {
+            d.custom = name.map(String::from);
+        }
     }
     pub fn router(&self) -> Option<&Device> {
         self.devices.iter().find(|d| d.is_router)
@@ -266,6 +292,58 @@ pub fn lookup_names(server: Ipv4Addr, ips: &[Ipv4Addr]) -> Vec<Option<String>> {
     names
 }
 
+// ------------------------------------------------------------------ names the user gives
+
+/// Longest name, in characters.
+pub const NAME_MAX: usize = 40;
+
+/// The name as it is kept: control characters and outer spaces removed, at
+/// most [`NAME_MAX`] characters. None if nothing is left.
+pub fn clean_name(name: &str) -> Option<String> {
+    let s: String = name.chars().filter(|c| !c.is_control()).collect();
+    let s: String = s.trim().chars().take(NAME_MAX).collect();
+    Some(s.trim_end().to_string()).filter(|s| !s.is_empty())
+}
+
+fn names_path() -> Option<std::path::PathBuf> {
+    Some(crate::settings::config_dir()?.join("device-names.json"))
+}
+
+/// MAC address → name. A missing file is an empty list.
+fn read_names(path: &std::path::Path) -> Result<BTreeMap<String, String>> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(serde_json::from_str(&text)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Changes one name in the file. An unreadable file is left alone, so its
+/// names aren't lost.
+fn write_name(path: &std::path::Path, mac: &str, name: Option<&str>) -> Result<()> {
+    let mut names = read_names(path)
+        .with_context(|| t!("Couldn't read the saved device names in {}", "Kayıtlı cihaz adları okunamadı: {}", path.display()))?;
+    match name {
+        Some(n) => names.insert(mac.to_string(), n.to_string()),
+        None => names.remove(mac),
+    };
+    let save = || -> Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, serde_json::to_string_pretty(&names)?)?;
+        Ok(std::fs::rename(&tmp, path)?)
+    };
+    save().with_context(|| t!("Couldn't save the device names to {}", "Cihaz adları kaydedilemedi: {}", path.display()))
+}
+
+/// Names the device with this MAC address, or drops its name.
+pub fn set_name(mac: &str, name: Option<&str>) -> Result<()> {
+    let path = names_path().context(crate::ts("Your config folder wasn't found.", "Ayar klasörünüz bulunamadı."))?;
+    write_name(&path, mac, name)
+}
+
 // ------------------------------------------------------------------ putting it together
 
 /// Builds the device list for `adapter` from its neighbor entries.
@@ -281,9 +359,9 @@ pub fn assemble(adapter: &Adapter, neighbors: Vec<Neighbor>) -> Result<Lan> {
         if !in_subnet(n.ip, net, prefix) || n.ip == self_ip || devices.iter().any(|d| d.ip == n.ip) {
             continue;
         }
-        devices.push(Device { ip: n.ip, mac: n.mac, state: n.state, name: None, is_router: Some(n.ip) == gateway, is_self: false });
+        devices.push(Device { ip: n.ip, mac: n.mac, state: n.state, name: None, custom: None, is_router: Some(n.ip) == gateway, is_self: false });
     }
-    devices.push(Device { ip: self_ip, mac: adapter.mac.clone(), state: State::Active, name: None, is_router: false, is_self: true });
+    devices.push(Device { ip: self_ip, mac: adapter.mac.clone(), state: State::Active, name: None, custom: None, is_router: false, is_self: true });
     devices.sort_by_key(|d| u32::from(d.ip));
     Ok(Lan { adapter: adapter.name.clone(), kind: adapter.kind, network: format!("{net}/{prefix}"), gateway, devices })
 }
@@ -303,6 +381,10 @@ pub fn scan() -> Result<Lan> {
             d.name = name;
         }
     }
+    // An unreadable file only means the list shows the router's names.
+    for (mac, name) in names_path().and_then(|p| read_names(&p).ok()).unwrap_or_default() {
+        lan.apply_name(&mac, Some(&name));
+    }
     Ok(lan)
 }
 
@@ -310,7 +392,7 @@ pub fn state_text(s: State) -> &'static str {
     match s {
         State::Active => crate::ts("Active", "Etkin"),
         State::Seen => crate::ts("Seen earlier", "Daha önce görüldü"),
-        State::Unknown => "—",
+        State::Unknown => "-",
     }
 }
 
@@ -324,14 +406,18 @@ pub fn report(lan: &Lan) -> String {
         lan.devices.len()
     );
     for d in &lan.devices {
-        let mut name = d.name.clone().unwrap_or_default();
+        let mut name = match (&d.custom, &d.name) {
+            (Some(c), Some(n)) => format!("{c} ({n})"),
+            (Some(n), None) | (None, Some(n)) => n.clone(),
+            (None, None) => String::new(),
+        };
         if d.is_self {
             name = format!("{} {name}", crate::ts("(this computer)", "(bu bilgisayar)"));
         } else if d.is_router {
             name = format!("{} {name}", crate::ts("(router)", "(modem)"));
         }
         let state = if d.is_self { "" } else { state_text(d.state) };
-        let mac = d.mac.clone().unwrap_or_else(|| "—".into());
+        let mac = d.mac.clone().unwrap_or_else(|| "-".into());
         out.push_str(format!("  {:<15}  {mac:<17}  {:<14}  {}", d.ip.to_string(), state, name.trim()).trim_end());
         out.push('\n');
     }
@@ -345,10 +431,11 @@ pub fn demo() -> Lan {
         mac: Some(mac.into()),
         state,
         name: name.map(String::from),
+        custom: None,
         is_router,
         is_self,
     };
-    Lan {
+    let mut lan = Lan {
         adapter: "Wi-Fi".into(),
         kind: Kind::Wifi,
         network: "192.168.1.0/24".into(),
@@ -361,7 +448,9 @@ pub fn demo() -> Lan {
             dev([192, 168, 1, 44], "E6:02:9A:31:7B:55", State::Active, Some("pixel-8.home"), false, false),
             dev([192, 168, 1, 52], "00:1E:0B:44:55:66", State::Seen, Some("printer.home"), false, false),
         ],
-    }
+    };
+    lan.apply_name("D8:BB:C1:05:44:9E", Some(crate::ts("Living room TV", "Salon televizyonu")));
+    lan
 }
 
 #[cfg(test)]
@@ -430,6 +519,37 @@ mod tests {
         r.extend_from_slice(&rd);
         assert_eq!(parse_ptr_answer(&r, 7).as_deref(), Some("desktop-pc.home"));
         assert_eq!(parse_ptr_answer(&r, 8), None);
+    }
+
+    #[test]
+    fn names_the_user_gives() {
+        assert_eq!(clean_name("  Ayşe's phone\n ").as_deref(), Some("Ayşe's phone"));
+        assert_eq!(clean_name(" \t "), None);
+        assert_eq!(clean_name(&"ş".repeat(60)).unwrap().chars().count(), NAME_MAX);
+
+        let mut lan = demo();
+        let phone = lan.find("192.168.1.44").unwrap().mac.clone().unwrap();
+        assert_eq!(lan.find("e6-02-9a-31-7b-55").unwrap().ip, Ipv4Addr::new(192, 168, 1, 44));
+        assert!(lan.find("nonsense").is_none());
+        lan.apply_name(&phone, Some("Phone"));
+        assert!(report(&lan).contains("Phone (pixel-8.home)"));
+        lan.apply_name(&phone, None);
+        assert_eq!(lan.find(&phone).unwrap().custom, None);
+        let me = lan.devices.iter().find(|d| d.is_self).unwrap().mac.clone().unwrap();
+        lan.apply_name(&me, Some("X"));
+        assert!(lan.devices.iter().all(|d| d.custom.as_deref() != Some("X")), "this computer keeps its label");
+
+        let dir = std::env::temp_dir().join(format!("netalp-names-{}", std::process::id()));
+        let file = dir.join("device-names.json");
+        assert!(read_names(&file).unwrap().is_empty());
+        write_name(&file, "A", Some("one")).unwrap();
+        write_name(&file, "B", Some("two")).unwrap();
+        write_name(&file, "A", None).unwrap();
+        assert_eq!(read_names(&file).unwrap(), BTreeMap::from([("B".to_string(), "two".to_string())]));
+        std::fs::write(&file, "{broken").unwrap();
+        assert!(write_name(&file, "A", Some("one")).is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "{broken", "an unreadable file is kept");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

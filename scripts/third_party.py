@@ -1153,17 +1153,19 @@ def platform_components(doc: dict, platform: str) -> List[dict]:
 def notices_text(doc: dict, platform: str) -> str:
     """Plain-text notices for one platform.
 
-    Per component: "<name> <version> — <license>", then "Used under: …",
+    Per component: "<name> <version> · <license>", then "Used under: …",
     "Linkage: …", the URL, the note, the copyright lines, and the texts."""
     texts_ = doc["texts"]
     comps = platform_components(doc, platform)
     app_license = texts.normalize_newlines(
         (ROOT / "LICENSE").read_text(encoding="utf-8")).rstrip()
+    app_notice = texts.normalize_newlines(
+        (ROOT / "COPYRIGHT").read_text(encoding="utf-8")).rstrip()
     bar, thin = "=" * 78, "-" * 78
-    out = [f"Netalp {crate_version()} — {REPOSITORY_URL}\n{bar}\n\n{app_license}\n"]
+    out = [f"Netalp {crate_version()} · {REPOSITORY_URL}\n{bar}\n\n{app_notice}\n\n{app_license}\n"]
     out.append(f"\n{bar}\nThird-party software ({len(comps)} components, {platform})\n{bar}\n")
     for c in comps:
-        out.append(f"\n{c['name']} {c['version']} — {c['license']}\n")
+        out.append(f"\n{c['name']} {c['version']} · {c['license']}\n")
         if c.get("used_under"):
             out.append(f"Used under: {c['used_under']}\n")
         if c.get("linkage"):
@@ -1253,7 +1255,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         else:
             write(Path(out), sbom.dumps(sbom.build(
                 doc, platform, platform_components(doc, platform), app_version=crate_version(),
-                app_license_text=(ROOT / "LICENSE").read_text(encoding="utf-8"),
+                app_notice=(ROOT / "COPYRIGHT").read_text(encoding="utf-8"),
                 repository=REPOSITORY_URL, checksums=lock_checksums(ROOT / "Cargo.lock"),
                 created=sbom.created_timestamp(ROOT))))
         print(f"wrote {out}")

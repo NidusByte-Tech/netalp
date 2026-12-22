@@ -227,7 +227,7 @@ pub fn advice(ranked: &[Outcome]) -> Advice {
 /// Plain-text report (CLI, copy button, Activity log).
 pub fn report(ranked: &[Outcome]) -> String {
     use crate::probe::fmt_ms;
-    let dash = || "—".to_string();
+    let dash = || "-".to_string();
     let mut out = format!(
         "{:<3}{:<38}{:>9}{:>14}{:>10}\n",
         "#",

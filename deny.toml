@@ -31,12 +31,14 @@ allow = [
     "OFL-1.1",
     "MPL-2.0",
 ]
+# Only Netalp itself is GPL; dependencies must stay on the list above.
+exceptions = [{ allow = ["GPL-3.0-only"], crate = "netalp" }]
 confidence-threshold = 0.9
 # The list mirrors the project policy; not every id is needed by today's graph.
 unused-allowed-license = "allow"
 
 [licenses.private]
-# netalp itself (MIT) is checked like any other crate.
+# netalp itself is GPL-3.0-only (see `exceptions`) and checked like any other crate.
 ignore = false
 
 [bans]

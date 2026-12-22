@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/banner.png" alt="Netalp — Strength in Every Connection." width="640">
+<img src="assets/banner.png" alt="Netalp: Strength in Every Connection." width="640">
 
 # Netalp
 
@@ -16,7 +16,7 @@ manage the system proxy and find the clearest Wi-Fi channel for your router.
 [![Build](https://img.shields.io/github/actions/workflow/status/berksemerci/netalp/build.yml?branch=main&label=build)](https://github.com/berksemerci/netalp/actions/workflows/build.yml)
 [![Downloads](https://img.shields.io/github/downloads/berksemerci/netalp/total?color=3DD68C)](https://github.com/berksemerci/netalp/releases)
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-informational)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-green)](LICENSE)
 ![Rust](https://img.shields.io/badge/made%20with-Rust-orange?logo=rust)
 ![Languages](https://img.shields.io/badge/languages-English%20%7C%20T%C3%BCrk%C3%A7e-lightgrey)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/berksemerci)
@@ -35,7 +35,7 @@ manage the system proxy and find the clearest Wi-Fi channel for your router.
 
 | | |
 |---|---|
-| 🩺 **Smart repair** | Checks internet access, DNS lookups, websites, the proxy and your DNS settings, then offers the fix for each problem it finds. |
+| 🩺 **Smart repair** | Checks the adapter, router, internet access, DNS lookups, websites, the proxy, your DNS settings and the firewall, then offers the fix for each problem it finds. |
 | ⚡ **Quick fix** | Flushes the DNS cache and renews your IP address with one click. This solves most "connected but no internet" problems. |
 | 📄 **Network report** | Interfaces, IP addresses, gateway, DNS servers and proxy settings as text, ready to copy into a support ticket. |
 | 🌐 **DNS switcher** | Switch between Automatic (DHCP), **Google DNS** (8.8.8.8), **Cloudflare DNS** (1.1.1.1) and **OpenDNS** (208.67.222.222). The DNS cache is flushed after every change. |
@@ -52,7 +52,7 @@ manage the system proxy and find the clearest Wi-Fi channel for your router.
 | 🗂️ **History** | Past checks and repairs grouped by day, each with its full report. Saved only when you turn on history. |
 | 📈 **Live monitor** | Download and upload speed per adapter, a 60-second graph, peak and total. Kept in memory only, nothing is saved. |
 | 🔌 **Ethernet check** | Link speed, duplex and error counters, with a 10-second watch, and plain advice when a cable is likely to blame. |
-| 🏠 **Local devices** | The devices your computer has seen on your network, with names from your router and private-MAC hints. No network scan. |
+| 🏠 **Local devices** | The devices your computer has seen on your network, with names from your router or your own, and private-MAC hints. No network scan. |
 | 📝 **Hosts file** | Add, turn off or remove hosts entries, with an original copy saved first. Comments and unknown lines are kept exactly as they are. |
 | 🧩 **Adapters** | Every network adapter with its status, speed, MAC address, MTU, IPv4/IPv6 addresses, gateway, DHCP lease and DNS servers. |
 | 📡 **Overview** | DNS, proxy and adapters at a glance, with the quick actions one click away. |
@@ -193,10 +193,10 @@ Most commands that only read work without administrator rights; changing setting
 
 ## Privacy & open source
 
-- **No data leaves your computer.** Netalp has no telemetry, analytics or update check, and makes no network requests in the background. Only the Smart repair checks, when you run them, connect to `1.1.1.1`, `8.8.8.8` and `example.com` to test your connection, ping/traceroute send packets only to the host you choose, the DNS benchmark looks up 10 popular sites at the DNS servers it compares, and the speed test downloads and uploads test data to and from `speed.cloudflare.com` (results aren't sent). Wi-Fi scan results stay in memory. Usage and History are saved only if you turn them on, on your computer only. See the [Privacy Policy](PRIVACY.md).
-- **Free and open source** under the [MIT License](LICENSE).
+- **No data leaves your computer.** Netalp has no telemetry, analytics or update check, and makes no network requests in the background. Only the Smart repair checks, when you run them, connect to `1.1.1.1`, `8.8.8.8` and `example.com` and ping your router to test your connection, ping/traceroute send packets only to the host you choose, the DNS benchmark looks up 10 popular sites at the DNS servers it compares, and the speed test downloads and uploads test data to and from `speed.cloudflare.com` (results aren't sent). Wi-Fi scan results stay in memory. Usage and History are saved only if you turn them on, on your computer only. See the [Privacy Policy](PRIVACY.md).
+- **Free and open source** under the [GNU General Public License, version 3](LICENSE).
 - **Third-party licenses:** every package ships the licenses of all bundled third-party software ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). You can read them in three places:
-  - in the app under **About › Open source licenses**;
+  - with `netalp licenses`, which works offline (the app's **About** page links to them);
   - in the `THIRD_PARTY_NOTICES.txt` file inside each package and on the release page;
   - with `netalp licenses`.
 - **CI license check:** on every push, pull request and release, CI regenerates the inventory, runs `cargo deny` and checks the linkage and package contents. It fails on an unknown, invalid or copyleft license, on an unreviewed exception or native build step, and when a package is missing its notices. Each release also comes with an SPDX SBOM. These checks are a safeguard, not a legal guarantee; open questions are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md#items-under-manual-review).
@@ -288,8 +288,10 @@ Bug reports and feature requests are welcome in [Issues](https://github.com/berk
 
 ## License
 
-Netalp is free and open-source software, released under the [MIT License](LICENSE). You can use, modify and share it, including commercially, as long as the copyright notice is kept.
+Netalp is free and open-source software, released under the [GNU General Public License, version 3](LICENSE) (`GPL-3.0-only`, see [COPYRIGHT](COPYRIGHT)). You can use, modify and share it, including commercially. If you distribute Netalp or a modified version, you must pass on the same license and make the source code available. It comes without any warranty.
 
-The Netalp name and logo are trademarks of NidusByte. The MIT License applies to the code; it doesn't grant any right to use the Netalp name or logo.
+Releases up to and including 0.12.0 were published under the MIT License and stay under it.
+
+The Netalp name and logo are trademarks of NidusByte. The GPL applies to the code; it doesn't grant any right to use the Netalp name or logo.
 
 The packages also contain third-party Rust crates and parts of the Rust standard library, each under its own license, and they ship those licenses' full texts. All are permissive, except the Mozilla Public License 2.0 of the Stylo CSS engine and Blitz's default style sheet, which are used unmodified. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for details and trademarks.
