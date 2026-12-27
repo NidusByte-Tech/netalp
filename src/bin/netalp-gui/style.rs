@@ -112,7 +112,8 @@ input { font-family: inherit; }
 
 .head > * { margin-left: 10px; }
 .head > .titles { margin-left: 0; }
-.head { display: flex; align-items: center; padding: 16px 26px 14px; flex: none; }
+/* z-index: Blitz lets content scrolled up behind the head take its clicks. */
+.head { display: flex; align-items: center; padding: 16px 26px 14px; flex: none; position: relative; z-index: 1; }
 .head .titles { flex: 1; min-width: 0; }
 .head h1 { margin: 0; font-size: 21px; font-weight: 600; }
 .head p { margin: 3px 0 0; font-size: 13px; color: var(--muted); }
@@ -345,6 +346,9 @@ pre.out { margin: 0; padding: 12px 14px; border-radius: 8px; background: var(--f
 
 /* Spacing between blocks. A margin, not `gap`: Blitz gives `if`s that render
    nothing their own flex slot, so a gap would be counted twice there. */
+.scroll { position: absolute; border-radius: 99px; background: var(--soft2); }
+.scroll .thumb { position: absolute; left: 0; width: 100%; border-radius: 99px; background: var(--bar); }
+.scroll .thumb.hot { background: var(--bar-hi); }
 .content > * { margin-bottom: 12px; flex-shrink: 0; }
 .content > pre.out { margin-bottom: 12px; }
 .content > .caprow { margin-bottom: 8px; }

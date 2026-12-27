@@ -48,12 +48,12 @@ pub fn page(p: Page) -> Element {
 // ------------------------------------------------------------------ building blocks
 
 #[component]
-fn Head(title: String, sub: String, children: Element) -> Element {
+fn Head(title: String, sub: String, #[props(default)] warn: bool, children: Element) -> Element {
     rsx! {
         div { class: "head",
             div { class: "titles",
                 h1 { "{title}" }
-                p { "{sub}" }
+                p { style: if warn { "color:var(--warn);font-weight:600" } else { "" }, "{sub}" }
             }
             {children}
         }
@@ -568,6 +568,17 @@ fn PingResult(r: ProbeRun, running: bool) -> Element {
     let progress = t!("{} of {}", "{} / {}", r.replies.len(), r.count);
     let copy = probe_copy(&r, ProbeKind::Ping);
     rsx! {
+        if !running && s.sent > 0 {
+            div { class: "band soft",
+                div { class: "grow", div { class: "d", style: "margin:0;color:var(--text)", {s.verdict()} } }
+                if let Some(c) = copy {
+                    button { class: "btn sm", onclick: move |_| ui.copy(c.clone()),
+                        Icon { name: "copy", color: p.text.to_string(), size: 14, weight: 2.0 }
+                        {ts("Copy results", "Sonuçları kopyala")}
+                    }
+                }
+            }
+        }
         div { class: "stats",
             div { class: "stat", div { class: "k", {ts("Average", "Ortalama")} } div { class: "v", {if some { fmt_ms(s.avg) } else { dash() }} } }
             div { class: "stat", div { class: "k", {ts("Min / max", "En düşük / en yüksek")} }
@@ -589,17 +600,6 @@ fn PingResult(r: ProbeRun, running: bool) -> Element {
                             None => ("b wait", 0.0),
                         };
                         rsx! { div { key: "{i}", class: "c", div { class: cls, style: "height:{h}%" } } }
-                    }
-                }
-            }
-        }
-        if !running && s.sent > 0 {
-            div { class: "band soft",
-                div { class: "grow", div { class: "d", style: "margin:0;color:var(--text)", {s.verdict()} } }
-                if let Some(c) = copy {
-                    button { class: "btn sm", onclick: move |_| ui.copy(c.clone()),
-                        Icon { name: "copy", color: p.text.to_string(), size: 14, weight: 2.0 }
-                        {ts("Copy results", "Sonuçları kopyala")}
                     }
                 }
             }
@@ -832,12 +832,12 @@ fn SpeedHistory() -> Element {
         return rsx! {
             div { class: "content",
                 BadHistoryNotice {}
+                HistoryControls {}
                 div { class: "empty",
                     Icon { name: "gauge", color: p.faint.to_string(), size: 30 }
                     div { class: "t", {ts("No speed tests saved yet", "Henüz kayıtlı hız testi yok")} }
                     div { style: "max-width:520px", {ts("Every speed test you run from now on is added here, so you can compare connections and times of day.", "Bundan sonra çalıştırdığınız her hız testi buraya eklenir; bağlantıları ve günün saatlerini karşılaştırabilirsiniz.")} }
                 }
-                HistoryControls {}
             }
         };
     }
@@ -876,6 +876,7 @@ fn SpeedHistory() -> Element {
     rsx! {
         div { class: "content",
             BadHistoryNotice {}
+            HistoryControls {}
             div { class: "stats speedlist",
                 for link in ["ethernet", "wifi"] {
                     div { key: "{link}", class: "stat",
@@ -952,7 +953,6 @@ fn SpeedHistory() -> Element {
                     "Her testle yalnızca bağlantı türü (Ethernet veya Wi-Fi) kaydedilir; ağ adı (SSID) ya da IP adresi kaydedilmez.",
                 )}
             }
-            HistoryControls {}
         }
     }
 }
@@ -1220,6 +1220,7 @@ fn FirewallPage() -> Element {
     use netalp::firewall as fw;
     let ui = use_ui();
     let p = ui.pal();
+    let demo = crate::app::screenshot_mode();
     let mut data = use_signal(|| None::<Result<fw::Status, String>>);
     let mut loading = use_signal(|| false);
     let mut at = use_signal(|| None::<String>);
@@ -1229,7 +1230,11 @@ fn FirewallPage() -> Element {
     let mut confirm = use_signal(|| (crate::app::screenshot_mode() && crate::app::dev_flag("NETALP_DEV_CONFIRM")).then(|| "node.exe".to_string()));
     let mut working = use_signal(|| false);
     let mut off_list = use_signal(Vec::<fw::Off>::new);
-    let demo = crate::app::screenshot_mode();
+    // The button is in the page head, the form in PortRules.
+    // None: form closed; Some(None): new rule; Some(Some(id)): editing.
+    // Debug builds: NETALP_DEV_FORM=1 opens the form (screenshots).
+    let mut port_form = use_signal(|| (demo && crate::app::dev_flag("NETALP_DEV_FORM")).then_some(None::<String>));
+    let ports_ready = use_signal(|| false);
     let load = move || {
         if loading() {
             return;
@@ -1276,6 +1281,9 @@ fn FirewallPage() -> Element {
                 Icon { name: "refresh", color: p.text.to_string(), size: 15, weight: 2.0 }
                 {ts("Refresh", "Yenile")}
             }
+            if ports_ready() && port_form().is_none() {
+                button { class: btn("btn pri", working()), style: "margin-left:8px", onclick: move |_| { port_form.set(Some(None)); crate::scroll::to_top() }, {ts("Add port rule", "Port kuralı ekle")} }
+            }
         }
         div { class: "content",
             match data() {
@@ -1286,8 +1294,6 @@ fn FirewallPage() -> Element {
                         div { class: "mono", style: "max-width:560px", "{e}" }
                     }
                 },
-                // Screenshots of the port form: only that part, so it fits.
-                Some(Ok(_)) if demo && crate::app::dev_flag("NETALP_DEV_FORM") => rsx! { PortRules {} },
                 Some(Ok(s)) => {
                     let (headline, detail) = fw::verdict(&s);
                     let groups = fw::groups(&s.rules, allow);
@@ -1298,6 +1304,23 @@ fn FirewallPage() -> Element {
                     rsx! {
                         div { class: "band soft",
                             div { class: "grow", div { class: "t", "{headline}" } div { class: "d", "{detail}" } }
+                        }
+                        // What Netalp added or turned off comes first: these lists are
+                        // short, the system's own can be very long.
+                        if demo || fw::ports_supported() {
+                            PortRules { form: port_form, ready: ports_ready }
+                        }
+                        if !s.backend.is_empty() && !off_list().is_empty() {
+                            div { class: "cap", style: "margin:2px 0 8px", {t!("Turned off by Netalp ({})", "Netalp'un kapattıkları ({})", off_list().len())} }
+                            div { class: "group fwlist",
+                                for o in off_list() {
+                                    div { key: "{o.app}", class: "row",
+                                        span { class: "grow ell", style: "color:{p.faint}", "{o.app}" }
+                                        span { class: "val", {ts("off", "kapalı")} }
+                                        button { class: btn("btn sm", working()), style: "flex:none", onclick: { let a = o.app.clone(); move |_| { let mut c = change; c(a.clone(), true) } }, {ts("Turn back on", "Yeniden aç")} }
+                                    }
+                                }
+                            }
                         }
                         if has_profiles {
                             div { class: "stats",
@@ -1376,21 +1399,6 @@ fn FirewallPage() -> Element {
                                     }
                                 }
                             }
-                            if !off_list().is_empty() {
-                                div { class: "cap", style: "margin:4px 0 8px", {t!("Turned off by Netalp ({})", "Netalp'un kapattıkları ({})", off_list().len())} }
-                                div { class: "group fwlist",
-                                    for o in off_list() {
-                                        div { key: "{o.app}", class: "row",
-                                            span { class: "grow ell", style: "color:{p.faint}", "{o.app}" }
-                                            span { class: "val", {ts("off", "kapalı")} }
-                                            button { class: btn("btn sm", working()), style: "flex:none", onclick: { let a = o.app.clone(); move |_| { let mut c = change; c(a.clone(), true) } }, {ts("Turn back on", "Yeniden aç")} }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if demo || fw::ports_supported() {
-                            PortRules {}
                         }
                         p { class: "note",
                             {if fw::CAN_CHANGE {
@@ -1414,17 +1422,14 @@ fn FirewallPage() -> Element {
 
 /// Port rules Netalp added (Windows, Linux with ufw): list, add, edit, delete.
 #[component]
-fn PortRules() -> Element {
+fn PortRules(form: Signal<Option<Option<String>>>, ready: Signal<bool>) -> Element {
     use netalp::firewall::{self as fw, PortSpec, Proto};
     let ui = use_ui();
     let p = ui.pal();
     let demo = crate::app::screenshot_mode();
     let mut rules = use_signal(|| None::<Result<Vec<fw::PortRule>, String>>);
-    // None: form closed; Some(None): new rule; Some(Some(id)): editing.
-    // Debug builds: NETALP_DEV_FORM=1 opens the form (screenshots).
-    let mut form = use_signal(|| (demo && crate::app::dev_flag("NETALP_DEV_FORM")).then_some(None::<String>));
-    let mut name = use_signal(|| if demo { "Minecraft sunucusu".to_string() } else { String::new() });
-    let mut ports = use_signal(|| if demo { "25565".to_string() } else { String::new() });
+    let mut name = use_signal(|| if form.peek().is_some() { "Minecraft sunucusu".to_string() } else { String::new() });
+    let mut ports = use_signal(|| if form.peek().is_some() { "25565".to_string() } else { String::new() });
     let mut proto = use_signal(|| 0usize);
     let mut block = use_signal(|| 0usize);
     let mut from = use_signal(|| 0usize);
@@ -1434,30 +1439,31 @@ fn PortRules() -> Element {
     let load = move || {
         spawn(async move {
             let got = crate::worker::blocking(move || if demo { Ok(fw::demo_ports()) } else { fw::port_rules().map_err(|e| format!("{e:#}")) }).await.and_then(|r| r);
+            ready.set(got.is_ok());
             rules.set(Some(got));
         });
     };
     use_hook(load);
-    let open = move |r: Option<fw::PortRule>| {
+    let edit = move |r: fw::PortRule| {
         err.set(None);
         del.set(None);
-        match &r {
-            Some(r) => {
-                name.set(r.spec.name.clone());
-                ports.set(r.spec.ports.clone());
-                proto.set(match r.spec.proto { Proto::Tcp => 0, Proto::Udp => 1, Proto::Both => 2 });
-                block.set(usize::from(!r.spec.allow));
-                from.set(usize::from(!r.spec.local_only));
-            }
-            None => {
-                name.set(String::new());
-                ports.set(String::new());
-                proto.set(0);
-                block.set(0);
-                from.set(0);
-            }
-        }
-        form.set(Some(r.map(|r| r.id)));
+        name.set(r.spec.name);
+        ports.set(r.spec.ports);
+        proto.set(match r.spec.proto { Proto::Tcp => 0, Proto::Udp => 1, Proto::Both => 2 });
+        block.set(usize::from(!r.spec.allow));
+        from.set(usize::from(!r.spec.local_only));
+        form.set(Some(Some(r.id)));
+        crate::scroll::to_top();
+    };
+    // Also empties the fields, so the form opens blank for a new rule.
+    let close = move || {
+        form.set(None);
+        err.set(None);
+        name.set(String::new());
+        ports.set(String::new());
+        proto.set(0);
+        block.set(0);
+        from.set(0);
     };
     // Runs a change, logs it and re-reads the list.
     let run = move |title: String, work: Box<dyn FnOnce() -> anyhow::Result<String> + Send>| {
@@ -1470,7 +1476,8 @@ fn PortRules() -> Element {
             working.set(false);
             let ok = res.is_ok();
             if ok {
-                form.set(None);
+                let mut c = close;
+                c();
                 del.set(None);
             }
             ui.push_log(netalp::history::Kind::Repair, title.clone(), ok, res.clone().unwrap_or_else(|e| e));
@@ -1507,36 +1514,6 @@ fn PortRules() -> Element {
     let wide_open = block() == 0 && from() == 1;
     let editing = matches!(form(), Some(Some(_)));
     rsx! {
-        div { style: "display:flex;justify-content:space-between;align-items:center;margin-top:4px",
-            div { class: "cap", style: "margin:0", {t!("Port rules added by Netalp ({})", "Netalp'un eklediği port kuralları ({})", list.len())} }
-            if form().is_none() {
-                button { class: btn("btn sm", working()), onclick: move |_| { let mut o = open; o(None) }, {ts("Add port rule", "Port kuralı ekle")} }
-            }
-        }
-        if !list.is_empty() {
-            div { class: "group fwlist",
-                for r in list.clone() {
-                    if del().as_deref() == Some(r.id.as_str()) {
-                        div { key: "{r.id}", class: "row",
-                            span { class: "grow", style: "font-weight:600", {t!("Delete the rule \"{}\"?", "\"{}\" kuralı silinsin mi?", r.spec.name)} }
-                            button { class: "btn sm ghost", style: "flex:none", onclick: move |_| del.set(None), {ts("Cancel", "Vazgeç")} }
-                            button { class: btn("btn sm pri", working()), style: "flex:none",
-                                onclick: { let r = r.clone(); move |_| { let id = r.id.clone(); let mut x = run; x(t!("Firewall: delete port rule {}", "Güvenlik duvarı: {} port kuralını sil", r.spec.name), Box::new(move || fw::remove_port_rule(&id))) } },
-                                {ts("Delete", "Sil")}
-                            }
-                        }
-                    } else {
-                        div { key: "{r.id}", class: "row",
-                            span { class: "grow ell", "{r.spec.name}" }
-                            span { class: "val", style: "color:{p.faint}", "{r.detail()}" }
-                            span { class: "tag line", style: "width:64px;display:flex;justify-content:center", {if r.spec.allow { ts("allow", "izin") } else { ts("block", "engel") }} }
-                            button { class: btn("btn sm", working()), style: "flex:none", onclick: { let r = r.clone(); move |_| { let mut o = open; o(Some(r.clone())) } }, {ts("Edit", "Düzenle")} }
-                            button { class: btn("btn sm", working()), style: "flex:none", onclick: { let id = r.id.clone(); move |_| { form.set(None); del.set(Some(id.clone())) } }, {ts("Delete", "Sil")} }
-                        }
-                    }
-                }
-            }
-        }
         if form().is_some() {
             div { class: "group", style: "padding:14px 16px;display:grid;grid-template-columns:130px 1fr;gap:10px 12px;align-items:center",
                 span { class: "note", style: "margin:0", {ts("Name (optional)", "Ad (isteğe bağlı)")} }
@@ -1574,8 +1551,35 @@ fn PortRules() -> Element {
                 }
                 span {}
                 div { style: "display:flex;gap:8px;justify-content:flex-end",
-                    button { class: "btn sm ghost", onclick: move |_| { form.set(None); err.set(None) }, {ts("Cancel", "Vazgeç")} }
+                    button { class: "btn sm ghost", onclick: move |_| { let mut c = close; c() }, {ts("Cancel", "Vazgeç")} }
                     button { class: btn("btn sm pri", working()), onclick: save, {if editing { ts("Save", "Kaydet") } else { ts("Add", "Ekle") }} }
+                }
+            }
+        }
+        if !list.is_empty() {
+            div { class: "cap", style: "margin:2px 0 8px", {t!("Port rules added by Netalp ({})", "Netalp'un eklediği port kuralları ({})", list.len())} }
+        }
+        if !list.is_empty() {
+            div { class: "group fwlist",
+                for r in list.clone() {
+                    if del().as_deref() == Some(r.id.as_str()) {
+                        div { key: "{r.id}", class: "row",
+                            span { class: "grow", style: "font-weight:600", {t!("Delete the rule \"{}\"?", "\"{}\" kuralı silinsin mi?", r.spec.name)} }
+                            button { class: "btn sm ghost", style: "flex:none", onclick: move |_| del.set(None), {ts("Cancel", "Vazgeç")} }
+                            button { class: btn("btn sm pri", working()), style: "flex:none",
+                                onclick: { let r = r.clone(); move |_| { let id = r.id.clone(); let mut x = run; x(t!("Firewall: delete port rule {}", "Güvenlik duvarı: {} port kuralını sil", r.spec.name), Box::new(move || fw::remove_port_rule(&id))) } },
+                                {ts("Delete", "Sil")}
+                            }
+                        }
+                    } else {
+                        div { key: "{r.id}", class: "row",
+                            span { class: "grow ell", "{r.spec.name}" }
+                            span { class: "val", style: "color:{p.faint}", "{r.detail()}" }
+                            span { class: "tag line", style: "width:64px;display:flex;justify-content:center", {if r.spec.allow { ts("allow", "izin") } else { ts("block", "engel") }} }
+                            button { class: btn("btn sm", working()), style: "flex:none", onclick: { let r = r.clone(); move |_| { let mut e = edit; e(r.clone()) } }, {ts("Edit", "Düzenle")} }
+                            button { class: btn("btn sm", working()), style: "flex:none", onclick: { let id = r.id.clone(); move |_| { let mut c = close; c(); del.set(Some(id.clone())) } }, {ts("Delete", "Sil")} }
+                        }
+                    }
                 }
             }
         }
@@ -1873,6 +1877,7 @@ fn UsagePage() -> Element {
             if !on {
                 HistoryOff { what: ts("Usage history is off", "Kullanım geçmişi kapalı").to_string() }
             } else {
+                HistoryControls {}
                 div { class: "stats",
                     div { class: "stat", div { class: "k", {ts("↓ Downloaded", "↓ İndirilen")} } div { class: "v big", {fmt_bytes(rx as f64)} } }
                     div { class: "stat", div { class: "k", {ts("↑ Uploaded", "↑ Yüklenen")} } div { class: "v big", {fmt_bytes(tx as f64)} } }
@@ -1908,7 +1913,6 @@ fn UsagePage() -> Element {
                         }
                     }
                 }
-                HistoryControls {}
             }
         }
     }
@@ -1958,6 +1962,7 @@ fn HistoryPage() -> Element {
             if !on {
                 HistoryOff { what: ts("History is off", "Geçmiş kapalı").to_string() }
             } else {
+                HistoryControls {}
                 if groups.is_empty() {
                     div { class: "empty", style: "flex:none;height:140px",
                         div { class: "t", {ts("Nothing saved yet", "Henüz kayıt yok")} }
@@ -1976,7 +1981,6 @@ fn HistoryPage() -> Element {
                         }
                     }
                 }
-                HistoryControls {}
             }
         }
     }
@@ -2386,6 +2390,10 @@ fn Devices() -> Element {
             editing.set(None);
         }
     };
+    let report = match &state {
+        Some(Ok(lan)) => Some(netalp::devices::report(lan)),
+        _ => None,
+    };
     rsx! {
         Head {
             title: ts("Local devices", "Yerel cihazlar").to_string(),
@@ -2396,6 +2404,12 @@ fn Devices() -> Element {
             button { class: btn("btn", loading), onclick: move |_| ui.load_devices(),
                 Icon { name: "refresh", color: p.text.to_string(), size: 15, weight: 2.0 }
                 {ts("Refresh", "Yenile")}
+            }
+            if let Some(c) = report {
+                button { class: "btn", style: "margin-left:8px", onclick: move |_| ui.copy(c.clone()),
+                    Icon { name: "copy", color: p.text.to_string(), size: 15, weight: 2.0 }
+                    {ts("Copy list", "Listeyi kopyala")}
+                }
             }
         }
         div { class: "content",
@@ -2412,7 +2426,6 @@ fn Devices() -> Element {
                     let active = lan.active();
                     let router = lan.router().map(|d| (d.ip.to_string(), d.state));
                     let kind = netalp::adapters::kind_name(lan.kind, false);
-                    let report = netalp::devices::report(&lan);
                     rsx! {
                         div { class: "stats",
                             div { class: "stat", div { class: "k", {ts("Network", "Ağ")} } div { class: "v", "{lan.network}" } div { class: "s", {if lan.adapter == kind { lan.adapter.clone() } else { format!("{} · {kind}", lan.adapter) }} } }
@@ -2510,17 +2523,11 @@ fn Devices() -> Element {
                                 }
                             }
                         }
-                        div { style: "display:flex;gap:12px;align-items:flex-start",
-                            p { class: "note grow", style: "flex:1",
-                                {ts(
-                                    "This list comes from your computer's memory of devices it talked to recently (the neighbor table); Netalp doesn't scan the network, so sleeping devices may be missing. Names are asked from your router; names you give stay on this computer and don't change the device's own name. \"Private\" means the device hides its hardware address, as phones do by default.",
-                                    "Bu liste, bilgisayarınızın yakın zamanda iletişim kurduğu cihazları tuttuğu komşu tablosundan gelir; Netalp ağı taramaz, bu yüzden uykudaki cihazlar eksik olabilir. Adlar modeminize sorulur; sizin verdiğiniz adlar yalnızca bu bilgisayarda saklanır ve cihazın kendi adını değiştirmez. \"Gizli\", cihazın donanım adresini sakladığı anlamına gelir; telefonlar varsayılan olarak bunu yapar.",
-                                )}
-                            }
-                            button { class: "btn sm", style: "flex:none", onclick: move |_| ui.copy(report.clone()),
-                                Icon { name: "copy", color: p.text.to_string(), size: 14, weight: 2.0 }
-                                {ts("Copy list", "Listeyi kopyala")}
-                            }
+                        p { class: "note",
+                            {ts(
+                                "This list comes from your computer's memory of devices it talked to recently (the neighbor table); Netalp doesn't scan the network, so sleeping devices may be missing. Names are asked from your router; names you give stay on this computer and don't change the device's own name. \"Private\" means the device hides its hardware address, as phones do by default.",
+                                "Bu liste, bilgisayarınızın yakın zamanda iletişim kurduğu cihazları tuttuğu komşu tablosundan gelir; Netalp ağı taramaz, bu yüzden uykudaki cihazlar eksik olabilir. Adlar modeminize sorulur; sizin verdiğiniz adlar yalnızca bu bilgisayarda saklanır ve cihazın kendi adını değiştirmez. \"Gizli\", cihazın donanım adresini sakladığı anlamına gelir; telefonlar varsayılan olarak bunu yapar.",
+                            )}
                         }
                     }
                 }
@@ -2558,10 +2565,16 @@ fn HostsPage() -> Element {
         let _ = ui.hosts_rev.read();
         spawn(async move {
             let got = worker_read_hosts().await;
+            let mut n = 0;
             if let Ok(f) = &got {
-                work.set(Some(f.parsed.clone()));
+                let mut h = f.parsed.clone();
+                // Debug builds: NETALP_DEV_FORM=1 shows an unsaved change (screenshots).
+                if crate::app::screenshot_mode() && crate::app::dev_flag("NETALP_DEV_FORM") {
+                    n = usize::from(h.add("0.0.0.0", "new.example.com").is_ok());
+                }
+                work.set(Some(h));
             }
-            changes.set(0);
+            changes.set(n);
             file.set(Some(got));
         });
     });
@@ -2627,7 +2640,12 @@ fn HostsPage() -> Element {
     let save_text = w.render();
     let shown = entries.len();
     rsx! {
-        HostsHead { tab: tab(), onpick: move |i| tab.set(i) }
+        HostsHead { tab: tab(), onpick: move |i| tab.set(i), changes: if dirty { changes() } else { 0 },
+            if dirty {
+                button { class: "btn", style: "margin-left:8px", onclick: move |_| { work.set(Some(base.clone())); changes.set(0); err.set(None); }, {ts("Discard", "Vazgeç")} }
+                button { class: btn("btn pri", busy), style: "margin-left:8px", onclick: move |_| ui.save_hosts(save_text.clone(), false), {ts("Save", "Kaydet")} }
+            }
+        }
         div { class: "content",
             if tab() == 1 {
                 div { class: "note", "{path}" }
@@ -2657,12 +2675,25 @@ fn HostsPage() -> Element {
                         )}
                     }
                 }
-                div { style: "display:flex;justify-content:space-between;align-items:center",
-                    div { class: "cap", style: "margin:0", {t!("Entries · {total}", "Kayıtlar · {total}")} }
+                if confirm_restore() {
+                    div { class: "band soft",
+                        div { class: "grow",
+                            div { class: "t", {ts("Restore the original hosts file?", "Özgün hosts dosyası geri yüklensin mi?")} }
+                            div { class: "d", {ts("The file goes back to how it was before Netalp's first save. Later changes are lost.", "Dosya, Netalp'un ilk kaydından önceki haline döner. Sonraki değişiklikler kaybolur.")} }
+                        }
+                        button { class: "btn ghost", onclick: move |_| confirm_restore.set(false), {ts("Cancel", "Vazgeç")} }
+                        button { class: btn("btn pri", busy), onclick: move |_| { confirm_restore.set(false); ui.save_hosts(String::new(), true); }, {ts("Restore", "Geri yükle")} }
+                    }
+                }
+                div { style: "display:flex;align-items:center",
+                    div { class: "cap", style: "margin:0;flex:1", {t!("Entries · {total}", "Kayıtlar · {total}")} }
+                    if f.has_backup && !confirm_restore() {
+                        button { class: btn("btn sm", busy), style: "flex:none", onclick: move |_| confirm_restore.set(true), {ts("Restore original file", "Özgün dosyayı geri yükle")} }
+                    }
                     if total > 6 {
-                        div { class: "search", style: "width:220px",
+                        div { class: "search", style: "width:220px;margin-left:8px",
                             Icon { name: "search", color: p.faint.to_string(), size: 15, weight: 2.0 }
-                            input { r#type: "text", value: "{filter}", placeholder: ts("Filter", "Filtrele"), oninput: move |e| filter.set(e.value()) }
+                            input { r#type: "text", style: "flex:1;width:0;min-width:0;box-sizing:border-box", value: "{filter}", placeholder: ts("Filter", "Filtrele"), oninput: move |e| filter.set(e.value()) }
                         }
                     }
                 }
@@ -2700,36 +2731,9 @@ fn HostsPage() -> Element {
                         }
                     }
                 }
-                if dirty {
-                    div { class: "band soft",
-                        div { class: "grow",
-                            div { class: "d", style: "margin:0;color:var(--text)",
-                                {t!(
-                                    "{} unsaved change(s). Saving writes the file and flushes the DNS cache.",
-                                    "{} kaydedilmemiş değişiklik. Kaydetmek dosyayı yazar ve DNS önbelleğini temizler.",
-                                    changes()
-                                )}
-                            }
-                        }
-                        button { class: "btn ghost", onclick: move |_| { work.set(Some(base.clone())); changes.set(0); err.set(None); }, {ts("Discard", "Vazgeç")} }
-                        button { class: btn("btn pri", busy), onclick: move |_| ui.save_hosts(save_text.clone(), false), {ts("Save", "Kaydet")} }
-                    }
-                }
-                if confirm_restore() {
-                    div { class: "band soft",
-                        div { class: "grow",
-                            div { class: "t", {ts("Restore the original hosts file?", "Özgün hosts dosyası geri yüklensin mi?")} }
-                            div { class: "d", {ts("The file goes back to how it was before Netalp's first save. Later changes are lost.", "Dosya, Netalp'un ilk kaydından önceki haline döner. Sonraki değişiklikler kaybolur.")} }
-                        }
-                        button { class: "btn ghost", onclick: move |_| confirm_restore.set(false), {ts("Cancel", "Vazgeç")} }
-                        button { class: btn("btn pri", busy), onclick: move |_| { confirm_restore.set(false); ui.save_hosts(String::new(), true); }, {ts("Restore", "Geri yükle")} }
-                    }
-                }
                 p { class: "note",
                     if f.has_backup {
                         {ts("The original file was copied before Netalp's first save. ", "Özgün dosya, Netalp'un ilk kaydından önce kopyalandı. ")}
-                        a { onclick: move |_| confirm_restore.set(true), {ts("Restore original", "Özgün dosyayı geri yükle")} }
-                        {ts(". ", ". ")}
                     } else {
                         {ts("The original file is copied before the first save. ", "Özgün dosya ilk kayıttan önce kopyalanır. ")}
                     }
@@ -2744,12 +2748,22 @@ fn HostsPage() -> Element {
 }
 
 #[component]
-fn HostsHead(tab: usize, onpick: EventHandler<usize>) -> Element {
+fn HostsHead(tab: usize, onpick: EventHandler<usize>, #[props(default)] changes: usize, children: Element) -> Element {
+    let sub = if changes > 0 {
+        t!(
+            "{changes} unsaved change(s). Saving also flushes the DNS cache.",
+            "{changes} kaydedilmemiş değişiklik. Kaydedince DNS önbelleği de temizlenir."
+        )
+    } else {
+        ts("Edit the hosts file safely.", "Hosts dosyasını güvenle düzenleyin.").to_string()
+    };
     rsx! {
         Head {
             title: ts("Hosts file", "Hosts dosyası").to_string(),
-            sub: ts("Edit the hosts file safely.", "Hosts dosyasını güvenle düzenleyin.").to_string(),
+            sub,
+            warn: changes > 0,
             Seg { items: vec![ts("Entries", "Kayıtlar").to_string(), ts("File", "Dosya").to_string()], on: tab, onpick: move |i| onpick.call(i) }
+            {children}
         }
     }
 }
@@ -2786,6 +2800,18 @@ fn Adapters() -> Element {
     let loading = *ui.adapters_loading.read();
     let at = ui.adapters_at.read().clone();
     let state = ui.adapters.read().clone();
+    let list = match &state {
+        Some(Ok(list)) => list.as_slice(),
+        _ => &[],
+    };
+    let virtual_count = list.iter().filter(|a| a.is_virtual).count();
+    let shown: Vec<netalp::adapters::Adapter> =
+        list.iter().filter(|a| show_virtual() || !a.is_virtual).cloned().collect();
+    let sel_name = picked()
+        .filter(|n| shown.iter().any(|a| &a.name == n))
+        .or_else(|| shown.first().map(|a| a.name.clone()));
+    let sel = shown.iter().find(|a| Some(&a.name) == sel_name.as_ref()).cloned();
+    let details = sel.as_ref().map(|a| a.details());
     rsx! {
         Head {
             title: ts("Adapters", "Bağdaştırıcılar").to_string(),
@@ -2796,6 +2822,12 @@ fn Adapters() -> Element {
             button { class: btn("btn", loading), onclick: move |_| ui.load_adapters(),
                 Icon { name: "refresh", color: p.text.to_string(), size: 15, weight: 2.0 }
                 {ts("Refresh", "Yenile")}
+            }
+            if let Some(c) = details {
+                button { class: "btn", style: "margin-left:8px", onclick: move |_| ui.copy(c.clone()),
+                    Icon { name: "copy", color: p.text.to_string(), size: 15, weight: 2.0 }
+                    {ts("Copy details", "Ayrıntıları kopyala")}
+                }
             }
         }
         div { class: "content",
@@ -2816,14 +2848,7 @@ fn Adapters() -> Element {
                         div { class: "t", {ts("No network adapters found", "Ağ bağdaştırıcısı bulunamadı")} }
                     }
                 },
-                Some(Ok(list)) => {
-                    let virtual_count = list.iter().filter(|a| a.is_virtual).count();
-                    let shown: Vec<netalp::adapters::Adapter> =
-                        list.iter().filter(|a| show_virtual() || !a.is_virtual).cloned().collect();
-                    let sel_name = picked()
-                        .filter(|n| shown.iter().any(|a| &a.name == n))
-                        .or_else(|| shown.first().map(|a| a.name.clone()));
-                    let sel = shown.iter().find(|a| Some(&a.name) == sel_name.as_ref()).cloned();
+                Some(Ok(_)) => {
                     rsx! {
                         div { class: "cols adapters",
                             div { class: "adlist",
@@ -2888,7 +2913,6 @@ fn AdapterDetail(a: netalp::adapters::Adapter) -> Element {
     let kind = netalp::adapters::kind_name(a.kind, a.is_virtual);
     let mac = a.mac.clone();
     let ipv4 = a.ipv4.clone();
-    let details = a.details();
     let copy_row = |value: Option<String>| -> Element {
         match value {
             Some(v) => rsx! {
@@ -2933,12 +2957,6 @@ fn AdapterDetail(a: netalp::adapters::Adapter) -> Element {
                 }
             }
         }
-        div { style: "display:flex;gap:8px;margin-top:14px",
-            button { class: "btn", onclick: move |_| ui.copy(details.clone()),
-                Icon { name: "copy", color: p.text.to_string(), size: 15, weight: 2.0 }
-                {ts("Copy details", "Ayrıntıları kopyala")}
-            }
-        }
         p { class: "note", style: "margin-top:10px",
             {ts("Read-only: this page doesn't change any setting.", "Salt okunur: bu sayfa hiçbir ayarı değiştirmez.")}
         }
@@ -2972,6 +2990,15 @@ fn Dns() -> Element {
             title: "DNS".to_string(),
             sub: ts("Choose which server turns site names into addresses.", "Site adlarını adreslere çeviren sunucuyu seçin.").to_string(),
             Seg { items: tabs, on: tab(), onpick: move |i| tab.set(i) }
+            if tab() == 0 {
+                button { class: btn("btn pri", busy), style: "margin-left:8px",
+                    onclick: move |_| ui.run(match chosen {
+                        None => Action::ResetDns,
+                        Some(pr) => Action::SetDns(pr),
+                    }),
+                    "{apply_label}"
+                }
+            }
         }
         div { class: "content",
             if tab() == 0 {
@@ -2994,17 +3021,7 @@ fn Dns() -> Element {
                         }
                     }
                 }
-                div { class: "actions",
-                    span { class: "grow", {ts("Applies to all active adapters, then flushes the DNS cache.", "Tüm etkin bağdaştırıcılara uygulanır, ardından DNS önbelleği temizlenir.")} }
-                    button {
-                        class: btn("btn pri", busy),
-                        onclick: move |_| ui.run(match chosen {
-                            None => Action::ResetDns,
-                            Some(pr) => Action::SetDns(pr),
-                        }),
-                        "{apply_label}"
-                    }
-                }
+                p { class: "note", {ts("Applies to all active adapters, then flushes the DNS cache.", "Tüm etkin bağdaştırıcılara uygulanır, ardından DNS önbelleği temizlenir.")} }
             } else {
                 div { class: "group",
                     div { class: "row",
@@ -3110,6 +3127,8 @@ fn Proxy() -> Element {
         Head {
             title: "Proxy".to_string(),
             sub: ts("Route web traffic through a proxy server.", "Web trafiğini bir proxy sunucusu üzerinden yönlendirin.").to_string(),
+            button { class: "btn", onclick: reset, {ts("Cancel", "Vazgeç")} }
+            button { class: btn("btn pri", busy), onclick: save, {ts("Save", "Kaydet")} }
         }
         div { class: "content",
             div { class: "group",
@@ -3140,11 +3159,7 @@ fn Proxy() -> Element {
                     span { class: "h", {ts("Separate addresses with commas. * matches anything.", "Adresleri virgülle ayırın. * her şeyle eşleşir.")} }
                 }
             }
-            div { class: "actions",
-                span { class: "grow", "{note}" }
-                button { class: "btn ghost", onclick: reset, {ts("Cancel", "Vazgeç")} }
-                button { class: btn("btn pri", busy), onclick: save, {ts("Save", "Kaydet")} }
-            }
+            p { class: "note", "{note}" }
         }
     }
 }

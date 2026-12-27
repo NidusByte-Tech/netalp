@@ -10,6 +10,7 @@ mod brand;
 mod dashboard;
 mod icons;
 mod pages;
+mod scroll;
 mod shell;
 mod style;
 mod worker;

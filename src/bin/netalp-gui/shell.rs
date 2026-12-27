@@ -77,6 +77,7 @@ struct App {
     inner: BlitzApplication<VelloWindowRenderer>,
     proxy: EventLoopProxy<BlitzShellEvent>,
     mods: ModifiersState,
+    scroller: crate::scroll::Scroller,
 }
 
 impl App {
@@ -146,7 +147,16 @@ impl ApplicationHandler<BlitzShellEvent> for App {
                 return;
             }
         }
+        if let Some(view) = self.inner.windows.get_mut(&id) {
+            if self.scroller.event(view, &event) {
+                return;
+            }
+        }
+        let drawn = matches!(event, WindowEvent::RedrawRequested);
         self.inner.window_event(event_loop, id, event);
+        if let Some(view) = self.inner.windows.get_mut(&id).filter(|_| drawn) {
+            self.scroller.drawn(view);
+        }
         self.apply_focus();
     }
 
@@ -186,7 +196,7 @@ pub fn launch(root: fn() -> Element, attributes: WindowAttributes) {
     let doc = DioxusDocument::new(vdom, DocumentConfig::default());
     let renderer = VelloWindowRenderer::new();
     let config = WindowConfig::with_attributes(Box::new(doc) as _, renderer, attributes);
-    let mut app = App { pending: Some(config), inner: BlitzApplication::new(proxy.clone()), proxy, mods: ModifiersState::empty() };
+    let mut app = App { pending: Some(config), inner: BlitzApplication::new(proxy.clone()), proxy, mods: ModifiersState::empty(), scroller: Default::default() };
     event_loop.run_app(&mut app).expect("event loop failed");
 }
 

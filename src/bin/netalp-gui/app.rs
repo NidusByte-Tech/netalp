@@ -1168,10 +1168,33 @@ pub fn root() -> Element {
                     {pages::page(page)}
                 }
             }
+            Scrollbar {}
             ToastView {}
             if (ui.search)() {
                 Search {}
             }
+        }
+    }
+}
+
+/// The bar at the right edge of pages that don't fit (see scroll.rs, which
+/// also handles the mouse).
+#[component]
+fn Scrollbar() -> Element {
+    let mut bar = use_signal(|| None::<crate::scroll::Bar>);
+    use_hook(move || {
+        spawn(async move {
+            loop {
+                bar.set(crate::scroll::changed().await);
+            }
+        });
+    });
+    let Some(b) = bar() else { return rsx! {} };
+    let width = if b.hot { 9.0 } else { 6.0 };
+    let left = b.right - 8.0 - width / 2.0 - 1.0;
+    rsx! {
+        div { class: "scroll", style: "left:{left}px;top:{b.top}px;width:{width}px;height:{b.height}px",
+            div { class: if b.hot { "thumb hot" } else { "thumb" }, style: "top:{b.thumb}px;height:{b.thumb_height}px" }
         }
     }
 }
