@@ -39,6 +39,8 @@ enum Cmd {
     Flush,
     /// Release and renew the IP address
     Renew,
+    /// Turn the connected network adapter off and on again (Windows)
+    RestartAdapter,
     /// Flush DNS and renew the IP address
     All,
     /// Switch the DNS provider
@@ -278,6 +280,7 @@ impl Cmd {
         Some(match self {
             Cmd::Flush => Action::FlushDns,
             Cmd::Renew => Action::RenewIp,
+            Cmd::RestartAdapter => Action::RestartAdapter,
             Cmd::All => Action::QuickFix,
             Cmd::Dns { provider } => Action::SetDns(provider),
             Cmd::DnsReset => Action::ResetDns,
@@ -340,6 +343,7 @@ fn fix_command(a: &Action) -> String {
         Action::QuickFix => "netalp all".into(),
         Action::FlushDns => "netalp flush".into(),
         Action::RenewIp => "netalp renew".into(),
+        Action::RestartAdapter => "netalp restart-adapter".into(),
         Action::SetDns(p) => format!("netalp dns {}", p.to_possible_value().map(|v| v.get_name().to_string()).unwrap_or_default()),
         Action::ResetDns => "netalp dns-reset".into(),
         Action::SetProxy(p) => format!("netalp proxy-set {} {}", p.host, p.port),
@@ -352,10 +356,53 @@ fn fix_command(a: &Action) -> String {
 fn check_command(fix: bool, yes: bool) {
     use netalp::diagnose::State;
     println!("→ {}", netalp::ts("Checking the connection...", "Bağlantı kontrol ediliyor..."));
-    let current = netalp::backup::capture().ok();
-    let checks = netalp::diagnose::run_full(current.as_ref()).0;
+    let before = netalp::repair::look().checks;
+    let has_fix = |c: &netalp::diagnose::Check| c.state == State::Problem && c.fix.is_some();
+    print_checks(&before);
+    if !before.iter().any(has_fix) {
+        return;
+    }
+    if !fix {
+        println!("{}", netalp::ts("Run the fixes with: netalp check --fix", "Onarımları çalıştırmak için: netalp check --fix"));
+        return;
+    }
+    require_admin();
+    let mut tried: Vec<Action> = Vec::new();
+    let mut after: Option<netalp::repair::Snapshot> = None;
+    while let Some(action) = netalp::repair::next_step(after.as_ref().map_or(&before, |a| &a.checks), None, &tried) {
+        tried.push(action.clone());
+        if !confirm(yes, &netalp::t!("Run \"{}\"?", "\"{}\" çalıştırılsın mı?", action.title())) {
+            // Don't offer the stronger version of a fix that was declined.
+            let checks = after.as_ref().map_or(&before, |a| &a.checks);
+            tried.extend(checks.iter().filter(|c| c.fix.as_ref() == Some(&action)).filter_map(|c| c.then.clone()));
+            continue;
+        }
+        let title = action.title();
+        println!("→ {title}...");
+        let (ok, out) = match action.apply() {
+            Ok(out) => (true, out),
+            Err(e) => (false, format!("{e:#}")),
+        };
+        log_event(netalp::history::Kind::Repair, &title, ok, &out);
+        println!("{out}\n\n→ {}", netalp::ts("Checking again...", "Yeniden kontrol ediliyor..."));
+        let now = netalp::repair::look_after(None);
+        print_checks(&now.checks);
+        after = Some(now);
+    }
+    let Some(after) = after else { return };
+    let (solved, left) = netalp::repair::compare(&before, &after, None);
+    let report = netalp::repair::Report { steps: Vec::new(), solved, left, after: None };
+    if !report.ok() {
+        fail(report.summary());
+    }
+    println!("✅ {}", report.summary());
+}
+
+/// Prints the checks and saves them to History.
+fn print_checks(checks: &[netalp::diagnose::Check]) {
+    use netalp::diagnose::State;
     let mut out = String::new();
-    for c in &checks {
+    for c in checks {
         let mark = match c.state {
             State::Ok => "✓",
             State::Problem => "✗",
@@ -378,28 +425,6 @@ fn check_command(fix: bool, yes: bool) {
         true,
         &checks.iter().map(|c| format!("{:?}  {}: {}", c.state, c.title, c.detail)).collect::<Vec<_>>().join("\n"),
     );
-    let mut fixes: Vec<Action> = Vec::new();
-    for c in checks.into_iter().filter(|c| c.state == State::Problem) {
-        if let Some(f) = c.fix {
-            if !fixes.contains(&f) {
-                fixes.push(f);
-            }
-        }
-    }
-    if fixes.is_empty() {
-        return;
-    }
-    if !fix {
-        println!("{}", netalp::ts("Run the fixes with: netalp check --fix", "Onarımları çalıştırmak için: netalp check --fix"));
-        return;
-    }
-    require_admin();
-    for f in fixes {
-        if !confirm(yes, &netalp::t!("Run \"{}\"?", "\"{}\" çalıştırılsın mı?", f.title())) {
-            continue;
-        }
-        run_action(f);
-    }
 }
 
 /// Runs a network action, prints its log and saves it to History.

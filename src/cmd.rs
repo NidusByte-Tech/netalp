@@ -37,11 +37,14 @@ pub fn run(program: &str, args: &[&str]) -> Result<String> {
 
     if !output.status.success() {
         bail!(
-            "'{} {}' başarısız oldu ({}):\n{}",
-            program,
-            args.join(" "),
-            output.status,
-            text.trim()
+            "{}",
+            t!(
+                "'{program} {}' failed ({}):\n{}",
+                "'{program} {}' başarısız oldu ({}):\n{}",
+                args.join(" "),
+                output.status,
+                text.trim()
+            )
         );
     }
     Ok(text.trim().to_string())

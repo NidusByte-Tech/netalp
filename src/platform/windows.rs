@@ -4,6 +4,7 @@ use crate::cmd::{exists, run, run_lenient};
 use crate::ts;
 use anyhow::{bail, Result};
 use std::process::Stdio;
+use std::time::{Duration, Instant};
 
 const INET_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings";
 
@@ -36,76 +37,182 @@ pub fn flush_dns() -> Result<String> {
     Ok(log)
 }
 
-pub fn renew_ip() -> Result<String> {
-    let mut log = String::from(ts(
-        "→ Releasing the IP address (ipconfig /release)...\n",
-        "→ IP adresi bırakılıyor (ipconfig /release)...\n",
-    ));
-    // Release may fail on adapters without DHCP or disconnected ones: non-fatal.
-    log.push_str(&run_lenient("ipconfig", &["/release"]));
-    log.push_str(ts(
-        "\n→ Obtaining a new IP address (ipconfig /renew)...\n",
-        "\n→ Yeni IP adresi alınıyor (ipconfig /renew)...\n",
-    ));
-    match run("ipconfig", &["/renew"]) {
-        Ok(out) => log.push_str(&out),
-        Err(e) => {
-            // ipconfig returns an error if *any* adapter fails (e.g. a disconnected
-            // one), even when the active adapter renewed fine. Surface, don't abort.
-            log.push_str(&t!(
-                "(warning) Some adapters could not be renewed (normal for disconnected adapters):\n{e:#}",
-                "(uyarı) Bazı bağdaştırıcılar yenilenemedi (bağlı olmayan bağdaştırıcılar için normaldir):\n{e:#}"
-            ));
+/// Names of the adapters whose address comes from DHCP and is worth renewing:
+/// the ones in use, or else the connected ones that got no address.
+fn lease_targets(list: &[crate::adapters::Adapter]) -> Vec<String> {
+    let leased = |a: &&crate::adapters::Adapter| a.dhcp != Some(false);
+    let used: Vec<_> = list.iter().filter(|a| a.in_use()).collect();
+    if used.is_empty() {
+        list.iter().filter(|a| a.up && !a.is_virtual).filter(leased).map(|a| a.name.clone()).collect()
+    } else {
+        used.into_iter().filter(leased).map(|a| a.name.clone()).collect()
+    }
+}
+
+/// True once one of `names` has an address and a way out.
+fn has_address(list: &[crate::adapters::Adapter], names: &[String]) -> bool {
+    list.iter().any(|a| names.contains(&a.name) && a.in_use() && !a.ipv4.is_empty())
+}
+
+/// Waits until one of `names` has an address from the router.
+fn wait_for_address(names: &[String], limit: Duration) -> bool {
+    let start = Instant::now();
+    loop {
+        if adapters().is_ok_and(|l| has_address(&l, names)) {
+            return true;
         }
+        if start.elapsed() >= limit {
+            return false;
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+/// Renews the address of the adapter in use. Fails when that adapter has no
+/// address afterwards, whatever `ipconfig` said.
+pub fn renew_ip() -> Result<String> {
+    let before = adapters()?;
+    let names = lease_targets(&before);
+    if names.is_empty() {
+        match before.iter().find(|a| a.in_use()) {
+            Some(a) => bail!("{}", t!("{} uses a fixed IP address, so there's nothing to renew.", "{} sabit IP adresi kullanıyor, yenilenecek bir şey yok.", a.name)),
+            None => bail!("{}", ts("No adapter is connected to a network.", "Hiçbir bağdaştırıcı bir ağa bağlı değil.")),
+        }
+    }
+    let mut log = String::new();
+    for name in &names {
+        log.push_str(&t!(
+            "→ '{name}': releasing the IP address (ipconfig /release)...\n",
+            "→ '{name}': IP adresi bırakılıyor (ipconfig /release)...\n"
+        ));
+        // Fails when there is no address to release: fine.
+        push_nonempty(&mut log, &run_lenient("ipconfig", &["/release", name]));
+        log.push_str(&t!(
+            "→ '{name}': obtaining a new IP address (ipconfig /renew)...\n",
+            "→ '{name}': yeni IP adresi alınıyor (ipconfig /renew)...\n"
+        ));
+        push_nonempty(&mut log, &run_lenient("ipconfig", &["/renew", name]));
+    }
+    if !wait_for_address(&names, Duration::from_secs(10)) {
+        bail!("{}\n{log}", no_address(&names));
     }
     Ok(log)
 }
 
-pub fn set_dns(servers: &[&str]) -> Result<String> {
-    let Some((primary, rest)) = servers.split_first() else {
-        bail!("{}", ts("No DNS server specified", "DNS sunucusu belirtilmedi"));
-    };
-    let ifaces = active_interfaces()?;
+fn no_address(names: &[String]) -> String {
+    let names = names.join(", ");
+    t!("The router gave {names} no IP address.", "Modem, {names} için IP adresi vermedi.")
+}
+
+/// Turns the connected network card off and on again, as unplugging it would.
+pub fn restart_adapter() -> Result<String> {
+    let list = adapters()?;
+    let cards: Vec<_> = list.iter().filter(|a| a.up && !a.is_virtual).collect();
+    let used: Vec<_> = cards.iter().copied().filter(|a| a.in_use()).collect();
+    let names: Vec<String> = (if used.is_empty() { cards } else { used }).into_iter().map(|a| a.name.clone()).collect();
+    if names.is_empty() {
+        bail!("{}", ts("No adapter is connected to a network.", "Hiçbir bağdaştırıcı bir ağa bağlı değil."));
+    }
     let mut log = String::new();
-    for iface in &ifaces {
-        let name = format!("name={iface}");
-        log.push_str(&t!(
-            "→ '{iface}': primary DNS {primary}\n",
-            "→ '{iface}': birincil DNS {primary}\n"
-        ));
-        let out = run(
-            "netsh",
-            &["interface", "ipv4", "set", "dnsservers", &name, "static", *primary, "primary", "validate=no"],
-        )?;
-        push_nonempty(&mut log, &out);
-        for (i, srv) in rest.iter().enumerate() {
-            let index = format!("index={}", i + 2);
-            log.push_str(&t!(
-                "→ '{iface}': secondary DNS {srv}\n",
-                "→ '{iface}': ikincil DNS {srv}\n"
-            ));
+    for name in &names {
+        log.push_str(&t!("→ '{name}': turning the adapter off and on...\n", "→ '{name}': bağdaştırıcı kapatılıp açılıyor...\n"));
+        let script = format!("Get-NetAdapter | Where-Object Name -eq {} | Restart-NetAdapter -Confirm:$false -ErrorAction Stop", ps_quote(name));
+        push_nonempty(&mut log, &run("powershell", &["-NoProfile", "-NonInteractive", "-Command", &script])?);
+    }
+    // A virtual switch (Hyper-V) keeps the address on its own adapter.
+    let all: Vec<String> = list.iter().filter(|a| a.up).map(|a| a.name.clone()).collect();
+    if !wait_for_address(&all, Duration::from_secs(30)) {
+        bail!("{}\n{log}", no_address(&names));
+    }
+    Ok(log)
+}
+
+/// Sets the DNS servers of one adapter for one IP version; `None` = automatic.
+fn set_dns_one(version: &str, name: &str, servers: Option<&[String]>) -> Result<String> {
+    let name_arg = format!("name={name}");
+    let mut log = String::new();
+    match servers {
+        Some([primary, rest @ ..]) => {
             let out = run(
                 "netsh",
-                &["interface", "ipv4", "add", "dnsservers", &name, *srv, &index, "validate=no"],
+                &["interface", version, "set", "dnsservers", &name_arg, "static", primary, "primary", "validate=no"],
             )?;
+            push_nonempty(&mut log, &out);
+            for (i, srv) in rest.iter().enumerate() {
+                let index = format!("index={}", i + 2);
+                let out = run("netsh", &["interface", version, "add", "dnsservers", &name_arg, srv, &index, "validate=no"])?;
+                push_nonempty(&mut log, &out);
+            }
+        }
+        _ => {
+            let out = run("netsh", &["interface", version, "set", "dnsservers", &name_arg, "source=dhcp"])?;
             push_nonempty(&mut log, &out);
         }
     }
-    log.push_str(&flush_dns()?);
     Ok(log)
 }
 
+/// True if the adapter reaches the internet over IPv6. Windows then asks its
+/// IPv6 DNS servers too, so changing only the IPv4 ones changes little.
+fn uses_ipv6(a: &crate::adapters::Adapter) -> bool {
+    a.gateways.iter().any(|g| g.contains(':')) && a.ipv6.iter().any(|ip| ip.starts_with('2') || ip.starts_with('3'))
+}
+
+pub fn set_dns(servers: &[&str], servers6: &[&str]) -> Result<String> {
+    if servers.is_empty() {
+        bail!("{}", ts("No DNS server specified", "DNS sunucusu belirtilmedi"));
+    }
+    let v4: Vec<String> = servers.iter().map(|s| s.to_string()).collect();
+    let v6: Vec<String> = servers6.iter().map(|s| s.to_string()).collect();
+    let known = adapters().unwrap_or_default();
+    change_dns(|name| {
+        let mut log = t!("→ '{name}': DNS {}\n", "→ '{name}': DNS {}\n", v4.join(", "));
+        log.push_str(&set_dns_one("ipv4", name, Some(&v4))?);
+        if !v6.is_empty() && known.iter().any(|a| a.name == name && uses_ipv6(a)) {
+            log.push_str(&t!("→ '{name}': IPv6 DNS {}\n", "→ '{name}': IPv6 DNS {}\n", v6.join(", ")));
+            log.push_str(&set_dns_one("ipv6", name, Some(&v6))?);
+        }
+        Ok(log)
+    }, &known)
+}
+
 pub fn reset_dns() -> Result<String> {
-    let ifaces = active_interfaces()?;
+    let known = adapters().unwrap_or_default();
+    let (now, _) = read_network_settings().unwrap_or_default();
+    change_dns(|name| {
+        let mut log = t!(
+            "→ '{name}': setting DNS to automatic (DHCP)\n",
+            "→ '{name}': DNS otomatik (DHCP) yapılıyor\n"
+        );
+        log.push_str(&set_dns_one("ipv4", name, None)?);
+        if now.iter().any(|d| d.interface == name && dns6_of(d).is_some_and(|v| !v.is_empty())) {
+            log.push_str(&set_dns_one("ipv6", name, None)?);
+        }
+        Ok(log)
+    }, &known)
+}
+
+/// Applies `change` to every connected adapter, then flushes the cache. One
+/// that fails doesn't stop the others; the whole fails only if an adapter that
+/// carries the internet connection couldn't be changed, or none could.
+fn change_dns(change: impl Fn(&str) -> Result<String>, known: &[crate::adapters::Adapter]) -> Result<String> {
     let mut log = String::new();
-    for iface in &ifaces {
-        let name = format!("name={iface}");
-        log.push_str(&t!(
-            "→ '{iface}': setting DNS to automatic (DHCP)\n",
-            "→ '{iface}': DNS otomatik (DHCP) yapılıyor\n"
-        ));
-        let out = run("netsh", &["interface", "ipv4", "set", "dnsservers", &name, "source=dhcp"])?;
-        push_nonempty(&mut log, &out);
+    let (mut done, mut failed) = (0, Vec::new());
+    for name in active_interfaces()? {
+        match change(&name) {
+            Ok(out) => {
+                done += 1;
+                log.push_str(&out);
+            }
+            Err(e) => {
+                log.push_str(&format!("  ✗ '{name}': {e:#}\n"));
+                failed.push(name);
+            }
+        }
+    }
+    let in_use = |n: &String| known.iter().any(|a| a.in_use() && a.name == *n);
+    if done == 0 || failed.iter().any(in_use) {
+        bail!("{}\n{log}", t!("The DNS servers of {} couldn't be changed.", "{} için DNS sunucuları değiştirilemedi.", failed.join(", ")));
     }
     log.push_str(&flush_dns()?);
     Ok(log)
@@ -135,6 +242,7 @@ pub fn set_proxy(p: &crate::ProxyConfig) -> Result<String> {
     reg_set("ProxyServer", "REG_SZ", &server)?;
     reg_set("ProxyOverride", "REG_SZ", &bypass)?;
     log.push_str(&format!("  ProxyEnable=1, ProxyServer={server}, ProxyOverride={bypass}\n"));
+    announce_proxy_change();
 
     log.push_str(ts(
         "→ Setting the WinHTTP proxy (requires administrator, optional)...\n",
@@ -156,10 +264,12 @@ pub fn clear_proxy() -> Result<String> {
         "→ Kullanıcı proxy'si kapatılıyor (WinINet)...\n",
     ));
     reg_set("ProxyEnable", "REG_DWORD", "0")?;
-    for v in ["ProxyServer", "ProxyOverride"] {
-        let out = run_lenient("reg", &["delete", INET_KEY, "/v", v, "/f"]);
-        log.push_str(&t!("  Deleting {v}: {out}\n", "  {v} siliniyor: {out}\n"));
+    // AutoConfigURL (a proxy script) keeps a proxy in use even with ProxyEnable=0.
+    for v in ["ProxyServer", "ProxyOverride", "AutoConfigURL"] {
+        reg_set_or_delete(v, None)?;
     }
+    log.push_str("  ProxyEnable=0; ProxyServer, ProxyOverride, AutoConfigURL: -\n");
+    announce_proxy_change();
     log.push_str(ts(
         "→ Resetting the WinHTTP proxy (optional)...\n",
         "→ WinHTTP proxy'si sıfırlanıyor (isteğe bağlı)...\n",
@@ -219,6 +329,21 @@ pub fn status() -> Result<String> {
 }
 
 // ---------- helpers ----------
+
+/// Tells running programs to read the proxy settings again. Without this they
+/// keep using the old ones until they restart.
+fn announce_proxy_change() {
+    #[link(name = "wininet")]
+    extern "system" {
+        fn InternetSetOptionW(session: *mut std::ffi::c_void, option: u32, buffer: *mut std::ffi::c_void, len: u32) -> i32;
+    }
+    const REFRESH: u32 = 37;
+    const SETTINGS_CHANGED: u32 = 39;
+    for option in [SETTINGS_CHANGED, REFRESH] {
+        // SAFETY: documented use for both options: no session, no buffer.
+        unsafe { InternetSetOptionW(std::ptr::null_mut(), option, std::ptr::null_mut(), 0) };
+    }
+}
 
 fn reg_set(value: &str, kind: &str, data: &str) -> Result<()> {
     run("reg", &["add", INET_KEY, "/v", value, "/t", kind, "/d", data, "/f"])?;
@@ -815,7 +940,8 @@ $dns = New-Object System.Collections.Generic.List[object]
 foreach ($a in @(Get-NetAdapter | Where-Object Status -eq 'Up')) {
   $g = [string]$a.InterfaceGuid
   $k = Get-ItemProperty -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\' + $g) -ErrorAction SilentlyContinue
-  $dns.Add([ordered]@{ name = [string]$a.Name; guid = $g; index = [long]$a.ifIndex; name_server = (Get-Str $k 'NameServer'); dhcp_name_server = (Get-Str $k 'DhcpNameServer') })
+  $k6 = Get-ItemProperty -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters\Interfaces\' + $g) -ErrorAction SilentlyContinue
+  $dns.Add([ordered]@{ name = [string]$a.Name; guid = $g; index = [long]$a.ifIndex; name_server = (Get-Str $k 'NameServer'); dhcp_name_server = (Get-Str $k 'DhcpNameServer'); name_server6 = [string](Get-Str $k6 'NameServer') })
 }
 $i = Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings' -ErrorAction SilentlyContinue
 $c = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Internet Settings\Connections' -ErrorAction SilentlyContinue
@@ -865,6 +991,9 @@ struct RawDns {
     index: Option<i64>,
     name_server: Option<String>,
     dhcp_name_server: Option<String>,
+    /// Static IPv6 servers; empty = automatic.
+    #[serde(default)]
+    name_server6: Option<String>,
 }
 
 /// Splits a registry `NameServer` / `DhcpNameServer` value ("1.1.1.1,8.8.8.8",
@@ -906,6 +1035,9 @@ fn parse_settings_json(json: &str) -> Result<(Vec<crate::backup::DnsBackup>, cra
             if !dhcp.is_empty() {
                 extra.insert(X_DHCP_SERVERS.to_string(), dhcp.join(","));
             }
+            if let Some(v6) = d.name_server6 {
+                extra.insert(crate::backup::X_IPV6.to_string(), parse_name_servers(&v6).join(","));
+            }
             crate::backup::DnsBackup {
                 interface: d.name.trim().to_string(),
                 servers: (!statics.is_empty()).then_some(statics),
@@ -928,6 +1060,12 @@ fn parse_settings_json(json: &str) -> Result<(Vec<crate::backup::DnsBackup>, cra
         extra,
     };
     Ok((dns, proxy))
+}
+
+/// Static IPv6 DNS servers in a backup (empty = automatic); `None` when the
+/// backup is from a version that didn't save them.
+fn dns6_of(d: &crate::backup::DnsBackup) -> Option<Vec<String>> {
+    d.extra.get(crate::backup::X_IPV6).map(|s| parse_name_servers(s))
 }
 
 /// Parses `{GUID}<TAB>Name` lines from [`ADAPTERS_SCRIPT`].
@@ -967,33 +1105,6 @@ pub fn read_network_settings() -> Result<(Vec<crate::backup::DnsBackup>, crate::
 }
 
 /// Restores DNS for one interface; returns the netsh output.
-fn restore_dns_one(name: &str, servers: Option<&[String]>) -> Result<String> {
-    let name_arg = format!("name={name}");
-    let mut log = String::new();
-    match servers {
-        Some([primary, rest @ ..]) => {
-            let out = run(
-                "netsh",
-                &["interface", "ipv4", "set", "dnsservers", &name_arg, "static", primary, "primary", "validate=no"],
-            )?;
-            push_nonempty(&mut log, &out);
-            for (i, srv) in rest.iter().enumerate() {
-                let index = format!("index={}", i + 2);
-                let out = run(
-                    "netsh",
-                    &["interface", "ipv4", "add", "dnsservers", &name_arg, srv, &index, "validate=no"],
-                )?;
-                push_nonempty(&mut log, &out);
-            }
-        }
-        _ => {
-            let out = run("netsh", &["interface", "ipv4", "set", "dnsservers", &name_arg, "source=dhcp"])?;
-            push_nonempty(&mut log, &out);
-        }
-    }
-    Ok(log)
-}
-
 /// Writes a WinINet string value, or deletes it when `None`.
 fn reg_set_or_delete(value: &str, data: Option<&str>) -> Result<()> {
     match data {
@@ -1018,6 +1129,7 @@ pub fn restore_network(b: &crate::backup::NetworkBackup) -> Result<String> {
     let adapters = run("powershell", &["-NoProfile", "-NonInteractive", "-Command", ADAPTERS_SCRIPT])
         .map(|o| parse_adapters(&o))
         .unwrap_or_default();
+    let (now, _) = read_network_settings().unwrap_or_default();
     for d in &b.dns {
         let name = if adapters.is_empty() {
             // Could not list adapters: try the saved name; netsh reports if it's gone.
@@ -1045,7 +1157,15 @@ pub fn restore_network(b: &crate::backup::NetworkBackup) -> Result<String> {
                 "→ '{name}': otomatik DNS (DHCP) geri yükleniyor\n"
             )),
         }
-        match restore_dns_one(&name, servers) {
+        // IPv6 only where it differs: adapters without IPv6 reject the command.
+        let v6 = dns6_of(d).filter(|v6| now.iter().any(|n| n.interface == name && dns6_of(n).is_some_and(|cur| cur != *v6)));
+        let restored = set_dns_one("ipv4", &name, servers).and_then(|mut out| {
+            if let Some(v6) = &v6 {
+                out.push_str(&set_dns_one("ipv6", &name, (!v6.is_empty()).then_some(v6.as_slice()))?);
+            }
+            Ok(out)
+        });
+        match restored {
             Ok(out) => log.push_str(&out),
             Err(e) => {
                 log.push_str(&format!("  ✗ {e:#}\n"));
@@ -1072,6 +1192,7 @@ pub fn restore_network(b: &crate::backup::NetworkBackup) -> Result<String> {
             failures.push(v.to_string());
         }
     }
+    announce_proxy_change();
     let show = |v: Option<&String>| v.cloned().unwrap_or_else(|| "-".to_string());
     log.push_str(&format!(
         "  ProxyEnable={}, ProxyServer={}, ProxyOverride={}, AutoConfigURL={}\n",
@@ -1321,6 +1442,68 @@ pub fn adapters() -> Result<Vec<crate::adapters::Adapter>> {
     parse_adapter_info_json(&out).map_err(|e| {
         anyhow::anyhow!(t!("Could not read the network adapters: {e:#}", "Ağ bağdaştırıcıları okunamadı: {e:#}"))
     })
+}
+
+#[cfg(test)]
+mod repair_tests {
+    use super::*;
+    use crate::adapters::Adapter;
+
+    fn adapter(name: &str, gateway: &str, dhcp: Option<bool>) -> Adapter {
+        let on = !gateway.is_empty();
+        Adapter {
+            name: name.into(),
+            up: true,
+            gateways: if on { vec![gateway.into()] } else { Vec::new() },
+            ipv4: if on { vec!["192.168.1.20/24".into()] } else { Vec::new() },
+            dhcp,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn renews_only_the_adapter_in_use() {
+        let host_only = Adapter { is_virtual: true, ..adapter("Ethernet 2", "", Some(true)) };
+        let used = adapter("Ethernet", "192.168.1.1", Some(true));
+        assert_eq!(lease_targets(&[host_only.clone(), used.clone()]), ["Ethernet"]);
+        // No address from the router (169.254 addresses are dropped when read).
+        let stuck = adapter("Wi-Fi", "", None);
+        assert_eq!(lease_targets(&[host_only.clone(), stuck.clone()]), ["Wi-Fi"]);
+        // A fixed address: nothing to renew, and the others are left alone.
+        assert!(lease_targets(&[adapter("Ethernet", "192.168.1.1", Some(false)), stuck.clone()]).is_empty());
+        assert!(!has_address(&[host_only, stuck], &["Wi-Fi".into()]));
+        assert!(has_address(&[used], &["Ethernet".into()]));
+    }
+
+    #[test]
+    fn ipv6_dns_changes_only_where_ipv6_reaches_the_internet() {
+        let mut a = adapter("Ethernet", "192.168.1.1", Some(true));
+        a.ipv6 = vec!["fe80::1/64".into()];
+        assert!(!uses_ipv6(&a));
+        a.ipv6.push("2001:db8::20/64".into());
+        assert!(!uses_ipv6(&a), "an address without a gateway isn't a way out");
+        a.gateways.push("fe80::ff".into());
+        assert!(uses_ipv6(&a));
+    }
+
+    #[test]
+    fn reads_static_ipv6_dns() {
+        let read = |v6: &str| {
+            let json = format!(r#"{{"dns":[{{"name":"Ethernet","guid":"{{X}}","index":4,"name_server":"","dhcp_name_server":""{v6}}}]}}"#);
+            dns6_of(&parse_settings_json(&json).unwrap().0[0])
+        };
+        assert_eq!(read(r#","name_server6":"2001:db8::53,2001:db8::54""#).unwrap(), ["2001:db8::53", "2001:db8::54"]);
+        assert_eq!(read(r#","name_server6":"""#), Some(Vec::new()), "automatic");
+        assert_eq!(read(""), None);
+    }
+
+    /// Reads the real settings: cargo test --lib live_settings -- --ignored
+    #[test]
+    #[ignore]
+    fn live_settings_include_ipv6_dns() {
+        let (dns, _) = read_network_settings().unwrap();
+        assert!(!dns.is_empty() && dns.iter().all(|d| dns6_of(d).is_some()));
+    }
 }
 
 #[cfg(test)]

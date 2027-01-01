@@ -55,6 +55,13 @@ fn attributes() -> WindowAttributes {
         .with_visible(false)
         .with_decorations(false)
         .with_window_icon(window_icon());
+    // Windows: the icon above is only the small one. The taskbar and Alt+Tab
+    // show the big one, which stays empty unless it is set too.
+    #[cfg(windows)]
+    let attrs = {
+        use winit::platform::windows::WindowAttributesExtWindows;
+        attrs.with_taskbar_icon(window_icon())
+    };
     // macOS: keep the native window style for its rounded corners and shadow,
     // but hide the system title bar and buttons; Netalp draws its own.
     #[cfg(target_os = "macos")]

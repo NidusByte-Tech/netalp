@@ -8,7 +8,8 @@ use crate::shell::WindowCtl;
 use crate::style::CSS;
 use crate::worker;
 use netalp::backup::{self, NetworkBackup};
-use netalp::diagnose::Check;
+use netalp::diagnose::{Check, Kind};
+use netalp::repair::Snapshot;
 use netalp::settings::ThemeChoice;
 use netalp::adapters::Adapter;
 use netalp::wifi::WifiScan;
@@ -334,8 +335,10 @@ impl Ui {
         let id = *self.toast_seq.peek() + 1;
         self.toast_seq.set(id);
         self.toast.set(Some(Toast { id, ok, text }));
+        // What went wrong takes longer to read.
+        let secs = if ok { 6 } else { 12 };
         spawn(async move {
-            worker::sleep(Duration::from_secs(6)).await;
+            worker::sleep(Duration::from_secs(secs)).await;
             if self.toast.peek().as_ref().is_some_and(|t| t.id == id) {
                 self.toast.set(None);
             }
@@ -388,10 +391,12 @@ impl Ui {
             let result = worker::blocking(work).await.and_then(|r| r);
             self.busy.set(None);
             let ok = result.is_ok();
-            let text = if ok {
-                t!("{title}: done.", "{title} tamamlandı.")
-            } else {
-                t!("{title} failed.", "{title} başarısız oldu.")
+            let text = match &result {
+                Ok(_) => t!("{title}: done.", "{title} tamamlandı."),
+                Err(e) => match reason(e) {
+                    Some(why) => format!("{title}: {why}"),
+                    None => t!("{title} failed.", "{title} başarısız oldu."),
+                },
             };
             self.push_log(HistKind::Repair, title, ok, result.unwrap_or_else(|e| e));
             self.notify(ok, text);
@@ -401,7 +406,48 @@ impl Ui {
 
     /// Runs a library action as a job.
     pub fn run(self, action: Action) {
-        self.job(action.title(), move || action.run().map_err(|e| format!("{e:#}")));
+        self.job(action.title(), move || {
+            if screenshot_mode() {
+                return Ok(String::new());
+            }
+            action.run().map_err(|e| format!("{e:#}"))
+        });
+    }
+
+    /// Fixes the problems the checks found, or only the one of kind `only`,
+    /// and shows the checks made afterwards.
+    pub fn repair(mut self, only: Option<Kind>) {
+        let Some(before) = self.checks.peek().clone() else { return };
+        if self.is_busy() {
+            return;
+        }
+        self.busy.set(Some(ts("Repairing and checking…", "Onarılıyor ve kontrol ediliyor…").to_string()));
+        spawn(async move {
+            let got = worker::blocking(move || if screenshot_mode() { sample_repair(&before) } else { netalp::repair::run(&before, only) }).await;
+            self.busy.set(None);
+            let title = ts("Smart repair", "Akıllı onarım").to_string();
+            match got {
+                Ok(report) => {
+                    self.push_log(HistKind::Repair, title, report.ok(), report.log());
+                    self.notify(report.ok(), report.summary());
+                    if let Some(after) = report.after {
+                        self.show_checks(after);
+                    }
+                }
+                Err(e) => {
+                    self.notify(false, t!("{title} failed.", "{title} başarısız oldu."));
+                    self.push_log(HistKind::Repair, title, false, e);
+                }
+            }
+            self.backup.set(if screenshot_mode() { Some(sample_settings()) } else { backup::load() });
+        });
+    }
+
+    fn show_checks(mut self, s: Snapshot) {
+        self.current.set(Some(s.settings));
+        self.checks.set(Some(s.checks));
+        self.path.set(Some(s.path));
+        self.checked_at.set(Some(now()));
     }
 
     /// Re-reads the current DNS/proxy settings and the saved backup.
@@ -428,21 +474,19 @@ impl Ui {
         self.checking.set(true);
         spawn(async move {
             let got = worker::blocking(|| {
-                let current = if screenshot_mode() { Ok(sample_settings()) } else { backup::capture().map_err(|e| format!("{e:#}")) };
-                let (checks, path) = if screenshot_mode() { (sample_checks(), sample_path()) } else { netalp::diagnose::run_full(current.as_ref().ok()) };
-                (current, checks, path)
+                if screenshot_mode() {
+                    return Snapshot { settings: Ok(sample_settings()), checks: sample_checks(), path: sample_path() };
+                }
+                netalp::repair::look()
             })
             .await;
             self.checking.set(false);
             match got {
-                Ok((current, checks, path)) => {
-                    let problems = checks.iter().filter(|c| c.state == netalp::diagnose::State::Problem).count();
-                    let detail = checks.iter().map(|c| format!("{:?}  {}: {}", c.state, c.title, c.detail)).collect::<Vec<_>>().join("\n");
+                Ok(s) => {
+                    let problems = s.checks.iter().filter(|c| c.state == netalp::diagnose::State::Problem).count();
+                    let detail = s.checks.iter().map(|c| format!("{:?}  {}: {}", c.state, c.title, c.detail)).collect::<Vec<_>>().join("\n");
                     self.push_log(HistKind::Test, t!("Smart repair checks: {problems} problems", "Akıllı onarım kontrolleri: {problems} sorun"), true, detail);
-                    self.current.set(Some(current));
-                    self.checks.set(Some(checks));
-                    self.path.set(Some(path));
-                    self.checked_at.set(Some(now()));
+                    self.show_checks(s);
                 }
                 Err(e) => self.push_log(HistKind::Test, ts("Smart repair checks", "Akıllı onarım kontrolleri").into(), false, e),
             }
@@ -1021,6 +1065,12 @@ fn demo_probe(kind: ProbeKind, count: usize, cancel: &std::sync::atomic::AtomicB
     }
 }
 
+/// The first line of an error, short enough for a toast.
+fn reason(error: &str) -> Option<String> {
+    let line = error.lines().next()?.trim().trim_end_matches(':');
+    (!line.is_empty()).then(|| if line.chars().count() > 180 { line.chars().take(179).chain(['…']).collect() } else { line.to_string() })
+}
+
 fn sample_settings() -> NetworkBackup {
     use netalp::backup::{DnsBackup, ProxyBackup};
     let dns = |name: &str| DnsBackup {
@@ -1043,22 +1093,36 @@ fn sample_path() -> netalp::diagnose::Path {
 
 fn sample_checks() -> Vec<Check> {
     use netalp::diagnose::State;
-    let c = |title: &str, state, detail: String, fix| Check { title: title.into(), detail, state, fix };
+    let c = |kind, state, detail: String, fix| Check::new(kind, state, detail).fix(fix);
     vec![
-        c(ts("Adapter", "Bağdaştırıcı"), State::Ok, ts("Connected through Wi-Fi", "Wi-Fi üzerinden bağlı").into(), None),
-        c(ts("Router", "Modem"), State::Ok, ts("Answers in 1.8 ms", "1.8 ms içinde yanıt veriyor").into(), None),
-        c(ts("Internet", "İnternet"), State::Ok, t!("Reachable · 14 ms to 1.1.1.1", "Erişilebilir · 14 ms (1.1.1.1)"), None),
+        c(Kind::Adapter, State::Ok, ts("Connected through Wi-Fi", "Wi-Fi üzerinden bağlı").into(), None),
+        c(Kind::Router, State::Ok, ts("Answers in 1.8 ms", "1.8 ms içinde yanıt veriyor").into(), None),
+        c(Kind::Internet, State::Ok, t!("Reachable · 14 ms to 1.1.1.1", "Erişilebilir · 14 ms (1.1.1.1)"), None),
         c(
-            ts("DNS lookups", "DNS sorguları"),
+            Kind::Lookup,
             State::Problem,
-            t!("Took 1840 ms. The DNS server is slow.", "1840 ms sürdü. DNS sunucusu yavaş."),
+            t!("Took 1840 ms. Your DNS server is slow; Cloudflare DNS answers in 14 ms.", "1840 ms sürdü. DNS sunucunuz yavaş; Cloudflare DNS 14 ms'de yanıt veriyor."),
             Some(Action::SetDns(netalp::DnsProvider::Cloudflare)),
         ),
-        c(ts("Websites", "Web siteleri"), State::Ok, t!("example.com answers in 22 ms", "example.com 22 ms'de yanıt veriyor"), None),
-        c("Proxy", State::Ok, ts("Off", "Kapalı").into(), None),
-        c(ts("DNS settings", "DNS ayarları"), State::Ok, "Google DNS".into(), None),
-        c(ts("Firewall", "Güvenlik duvarı"), State::Ok, ts("Windows Firewall is on", "Windows Firewall açık").into(), None),
+        c(Kind::Websites, State::Ok, t!("example.com answers in 22 ms", "example.com 22 ms'de yanıt veriyor"), None),
+        c(Kind::Proxy, State::Ok, ts("Off", "Kapalı").into(), None),
+        c(Kind::DnsSettings, State::Ok, "Google DNS".into(), None),
+        c(Kind::Firewall, State::Ok, ts("Windows Firewall is on", "Windows Firewall açık").into(), None),
     ]
+}
+
+/// The repair in sample-data mode: nothing runs. `NETALP_DEV_BAD` shows one
+/// that doesn't help.
+fn sample_repair(before: &[Check]) -> netalp::repair::Report {
+    use netalp::diagnose::State;
+    let helps = !dev_flag("NETALP_DEV_BAD");
+    let mut checks = before.to_vec();
+    for c in checks.iter_mut().filter(|c| helps && c.state == State::Problem) {
+        *c = Check::new(c.kind, State::Ok, t!("{} resolved in 14 ms", "{} 14 ms'de çözüldü", netalp::diagnose::LOOKUP_HOST));
+    }
+    let after = Snapshot { settings: Ok(sample_settings()), checks, path: sample_path() };
+    let (solved, left) = netalp::repair::compare(before, &after, None);
+    netalp::repair::Report { steps: Vec::new(), solved, left, after: Some(after) }
 }
 
 fn sample_report() -> String {

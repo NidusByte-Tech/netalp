@@ -16,6 +16,9 @@ use std::collections::BTreeMap;
 
 /// File name inside the config folder.
 pub const FILE_NAME: &str = "network-backup.json";
+/// `extra` key of [`DnsBackup`] on Windows: static IPv6 DNS servers, comma
+/// separated; empty = automatic.
+pub const X_IPV6: &str = "ipv6_servers";
 /// Format version of the backup file.
 pub const FORMAT: u32 = 1;
 
@@ -122,10 +125,31 @@ pub fn capture() -> Result<NetworkBackup> {
     })
 }
 
+/// Backups from older versions don't hold the IPv6 DNS servers, which those
+/// versions never changed: the current ones are still the original ones. Adds
+/// them; returns whether anything was added.
+fn add_ipv6(saved: &mut NetworkBackup, current: impl FnOnce() -> Option<NetworkBackup>) -> bool {
+    if saved.os != "windows" || saved.dns.iter().all(|d| d.extra.contains_key(X_IPV6)) {
+        return false;
+    }
+    let Some(now) = current() else { return false };
+    let mut added = false;
+    for d in saved.dns.iter_mut().filter(|d| !d.extra.contains_key(X_IPV6)) {
+        if let Some(v6) = now.dns.iter().find(|n| n.interface == d.interface).and_then(|n| n.extra.get(X_IPV6)) {
+            d.extra.insert(X_IPV6.into(), v6.clone());
+            added = true;
+        }
+    }
+    added
+}
+
 /// Saves a backup of the current settings unless one already exists.
 /// Called before every DNS/proxy change. Returns a log line.
 pub fn ensure() -> String {
-    if load().is_some() {
+    if let Some(mut saved) = load() {
+        if add_ipv6(&mut saved, || capture().ok()) {
+            let _ = save(&saved);
+        }
         return crate::ts(
             "Your original settings are already backed up; you can restore them any time.",
             "Orijinal ayarlarınız zaten yedekli; istediğiniz zaman geri yükleyebilirsiniz.",
@@ -187,6 +211,21 @@ mod tests {
         let b = sample();
         let json = serde_json::to_string_pretty(&b).unwrap();
         assert_eq!(serde_json::from_str::<NetworkBackup>(&json).unwrap(), b);
+    }
+
+    #[test]
+    fn older_backup_gets_ipv6_dns_once() {
+        let mut saved = sample();
+        let mut now = sample();
+        now.dns[1].servers = Some(vec!["1.1.1.1".into()]);
+        now.dns[1].extra.insert(X_IPV6.into(), "2001:db8::53".into());
+        assert!(add_ipv6(&mut saved, || Some(now.clone())));
+        assert_eq!(saved.dns[1].extra[X_IPV6], "2001:db8::53");
+        assert_eq!(saved.dns[1].servers, sample().dns[1].servers, "the IPv4 servers stay the original ones");
+        // Already there: later values are Netalp's own and must not replace it.
+        now.dns[1].extra.insert(X_IPV6.into(), "2606:4700:4700::1111".into());
+        add_ipv6(&mut saved, || Some(now));
+        assert_eq!(saved.dns[1].extra[X_IPV6], "2001:db8::53");
     }
 
     #[test]

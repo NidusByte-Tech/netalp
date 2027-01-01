@@ -23,6 +23,7 @@ pub mod live;
 pub mod platform;
 pub mod privacy;
 pub mod probe;
+pub mod repair;
 pub mod settings;
 pub mod speedtest;
 pub mod third_party;
@@ -56,6 +57,14 @@ impl DnsProvider {
             DnsProvider::Google => &["8.8.8.8", "8.8.4.4"],
             DnsProvider::Cloudflare => &["1.1.1.1", "1.0.0.1"],
             DnsProvider::Opendns => &["208.67.222.222", "208.67.220.220"],
+        }
+    }
+    /// The same provider's IPv6 servers.
+    pub fn servers6(self) -> &'static [&'static str] {
+        match self {
+            DnsProvider::Google => &["2001:4860:4860::8888", "2001:4860:4860::8844"],
+            DnsProvider::Cloudflare => &["2606:4700:4700::1111", "2606:4700:4700::1001"],
+            DnsProvider::Opendns => &["2620:119:35::35", "2620:119:53::53"],
         }
     }
     pub fn name(self) -> &'static str {

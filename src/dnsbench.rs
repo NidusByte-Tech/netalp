@@ -153,6 +153,21 @@ fn lookup(sock: &UdpSocket, id: u16, name: &str) -> Option<f64> {
     }
 }
 
+/// Typical time (ms) in which `addr` looks up `name`, from three tries;
+/// `None` if it answers none or only one of them.
+pub fn quick(addr: Ipv4Addr, name: &str) -> Option<f64> {
+    let sock = UdpSocket::bind("0.0.0.0:0").ok()?;
+    sock.connect(SocketAddrV4::new(addr, 53)).ok()?;
+    let mut times = Vec::new();
+    for i in 0..3u16 {
+        times.extend(lookup(&sock, 0x4e00 + i, name));
+        if i == 1 && times.is_empty() {
+            return None;
+        }
+    }
+    (times.len() > 1).then(|| median(times)).flatten()
+}
+
 /// Runs the benchmark. Servers take turns name by name, so a short network
 /// hiccup affects all of them alike. `progress(done, total)` is called after
 /// every lookup. Stops early when `cancel` is set.

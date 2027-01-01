@@ -112,18 +112,9 @@ fn SmartRepair() -> Element {
     let checking = (ui.checking)();
     let checks = ui.checks.read().clone();
     let at = ui.checked_at.read().clone().unwrap_or_default();
-    let mut fixes: Vec<Action> = Vec::new();
-    for c in checks.iter().flatten() {
-        if let Some(f) = &c.fix {
-            if c.state == State::Problem && !fixes.contains(f) {
-                fixes.push(f.clone());
-            }
-        }
-    }
     let count = |s: State| checks.iter().flatten().filter(|c| c.state == s).count();
     let (bad, good, skip) = (count(State::Problem), count(State::Ok), count(State::Skipped));
-    let n = fixes.len();
-    let all = fixes.clone();
+    let n = checks.iter().flatten().filter(|c| c.state == State::Problem && c.fix.is_some()).count();
     rsx! {
         Head {
             title: Page::Smart.title().to_string(),
@@ -135,17 +126,7 @@ fn SmartRepair() -> Element {
             if n > 0 {
                 button {
                     class: btn("btn pri", busy),
-                    onclick: move |_| {
-                        let list = all.clone();
-                        ui.job(t!("Fix {n} problems", "{n} sorunu düzelt"), move || {
-                            let mut log = Vec::new();
-                            for a in list {
-                                let out = a.run().map_err(|e| format!("{}: {e:#}", a.title()))?;
-                                log.push(format!("== {} ==\n{out}", a.title()));
-                            }
-                            Ok(log.join("\n\n"))
-                        });
-                    },
+                    onclick: move |_| ui.repair(None),
                     {t!("Fix {n} problems", "{n} sorunu düzelt")}
                 }
             }
@@ -169,12 +150,13 @@ fn SmartRepair() -> Element {
                             Mark { state: c.state }
                             span { style: "width:130px;font-size:13.5px;font-weight:600;flex:none", "{c.title}" }
                             span { class: "val grow", "{c.detail}" }
-                            if let (State::Problem, Some(fix)) = (c.state, c.fix.clone()) {
-                                button { class: btn("btn sm", busy), onclick: move |_| ui.run(fix.clone()), {fix_label(c.fix.as_ref())} }
+                            if c.state == State::Problem && c.fix.is_some() {
+                                button { class: btn("btn sm", busy), onclick: move |_| ui.repair(Some(c.kind)), {fix_label(c.fix.as_ref())} }
                             }
                         }
                     }
                 }
+                p { class: "note", {if cfg!(windows) { ts("After a fix, Netalp checks again. If renewing the IP address doesn't help, it also turns the network adapter off and on.", "Onarımdan sonra Netalp yeniden kontrol eder. IP yenilemek işe yaramazsa ağ bağdaştırıcısını da kapatıp açar.") } else { ts("After a fix, Netalp checks again.", "Onarımdan sonra Netalp yeniden kontrol eder.") }} }
                 p { class: "note", {ts("Fixes that change DNS or the proxy save your original settings first. Restore them under Configure › Profiles.", "DNS'i veya proxy'yi değiştiren düzeltmeler önce orijinal ayarlarınızı kaydeder. Yapılandırma › Profiller'den geri yükleyebilirsiniz.")} }
             } else {
                 div { class: "empty",
@@ -182,8 +164,8 @@ fn SmartRepair() -> Element {
                     div { class: "t", {ts("Check the connection", "Bağlantıyı kontrol edin")} }
                     div { style: "max-width:430px",
                         {t!(
-                            "Netalp pings your router, connects to 1.1.1.1 and 8.8.8.8, and looks up {}. Nothing else is sent.",
-                            "Netalp modeminize ping atar, 1.1.1.1 ve 8.8.8.8'e bağlanır ve {} adresini sorgular. Başka hiçbir şey gönderilmez.",
+                            "Netalp pings your router, connects to 1.1.1.1 and 8.8.8.8 (and your proxy, if one is on), and looks up {}. If lookups fail or are slow, it also asks Cloudflare, Google and OpenDNS for that name. Nothing else is sent.",
+                            "Netalp modeminize ping atar, 1.1.1.1 ve 8.8.8.8'e (açıksa proxy'nize de) bağlanır ve {} adresini sorgular. Sorgular başarısız veya yavaşsa aynı adı Cloudflare, Google ve OpenDNS'e de sorar. Başka hiçbir şey gönderilmez.",
                             diagnose::LOOKUP_HOST
                         )}
                     }
@@ -201,6 +183,7 @@ fn fix_label(a: Option<&Action>) -> &'static str {
         Some(Action::SetDns(_)) => ts("Switch DNS", "DNS'i değiştir"),
         Some(Action::FlushDns) => ts("Flush", "Temizle"),
         Some(Action::RenewIp) => ts("Renew IP", "IP yenile"),
+        Some(Action::ResetDns) => ts("Automatic DNS", "Otomatik DNS"),
         Some(Action::ClearProxy) => ts("Turn off proxy", "Proxy'yi kapat"),
         _ => ts("Fix", "Düzelt"),
     }

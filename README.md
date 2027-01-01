@@ -35,7 +35,7 @@ manage the system proxy and find the clearest Wi-Fi channel for your router.
 
 | | |
 |---|---|
-| 🩺 **Smart repair** | Checks the adapter, router, internet access, DNS lookups, websites, the proxy, your DNS settings and the firewall, then offers the fix for each problem it finds. |
+| 🩺 **Smart repair** | Checks the adapter, router, internet access, DNS lookups, websites, the proxy, your DNS settings and the firewall, then fixes what it finds and checks again to see whether it worked. |
 | ⚡ **Quick fix** | Flushes the DNS cache and renews your IP address with one click. This solves most "connected but no internet" problems. |
 | 📄 **Network report** | Interfaces, IP addresses, gateway, DNS servers and proxy settings as text, ready to copy into a support ticket. |
 | 🌐 **DNS switcher** | Switch between Automatic (DHCP), **Google DNS** (8.8.8.8), **Cloudflare DNS** (1.1.1.1) and **OpenDNS** (208.67.222.222). The DNS cache is flushed after every change. |
@@ -180,7 +180,7 @@ Everything the app does is also a command:
 
 | | |
 |---|---|
-| Repair | `netalp flush` · `renew` · `all` · `check [--fix]` |
+| Repair | `netalp flush` · `renew` · `restart-adapter` · `all` · `check [--fix]` |
 | DNS and proxy | `netalp dns cloudflare` · `dns-reset` · `proxy-set <host> <port>` · `proxy-clear` · `restore` |
 | Tests | `netalp speed` · `ping <host>` · `trace <host>` · `dns-bench` · `privacy` |
 | Monitor | `netalp live` · `connections` · `usage` · `history` |
@@ -193,7 +193,7 @@ Most commands that only read work without administrator rights; changing setting
 
 ## Privacy & open source
 
-- **No data leaves your computer.** Netalp has no telemetry, analytics or update check, and makes no network requests in the background. Only the Smart repair checks, when you run them, connect to `1.1.1.1`, `8.8.8.8` and `example.com` and ping your router to test your connection, ping/traceroute send packets only to the host you choose, the DNS benchmark looks up 10 popular sites at the DNS servers it compares, and the speed test downloads and uploads test data to and from `speed.cloudflare.com` (results aren't sent). Wi-Fi scan results stay in memory. Usage and History are saved only if you turn them on, on your computer only. See the [Privacy Policy](PRIVACY.md).
+- **No data leaves your computer.** Netalp has no telemetry, analytics or update check, and makes no network requests in the background. Only Smart repair and the DNS and IP repairs, when you run them, connect to `1.1.1.1`, `8.8.8.8`, `example.com` and your proxy (if one is on), ping your router and, if lookups fail or are slow, ask public DNS servers for `example.com`, ping/traceroute send packets only to the host you choose, the DNS benchmark looks up 10 popular sites at the DNS servers it compares, and the speed test downloads and uploads test data to and from `speed.cloudflare.com` (results aren't sent). Wi-Fi scan results stay in memory. Usage and History are saved only if you turn them on, on your computer only. See the [Privacy Policy](PRIVACY.md).
 - **Free and open source** under the [GNU General Public License, version 3](LICENSE).
 - **Third-party licenses:** every package ships the licenses of all bundled third-party software ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). You can read them in three places:
   - with `netalp licenses`, which works offline (the app's **About** page links to them);
@@ -223,7 +223,8 @@ Netalp uses each platform's own tools and APIs. It has no background service and
 |---|---|---|---|
 | DNS flush | `ipconfig /flushdns` | `dscacheutil` + `mDNSResponder` | `resolvectl` / nscd / dnsmasq |
 | IP renew | `ipconfig /release` + `/renew` | `ipconfig set <dev> DHCP` | `nmcli` / `dhclient` / `dhcpcd` / `networkctl` |
-| DNS servers | `netsh interface ipv4` | `networksetup -setdnsservers` | `nmcli` / `resolvectl` / `resolv.conf` |
+| Adapter restart | `Restart-NetAdapter` | - | - |
+| DNS servers | `netsh interface ipv4` / `ipv6` | `networksetup -setdnsservers` | `nmcli` / `resolvectl` / `resolv.conf` |
 | Proxy | Registry (WinINet) + `netsh winhttp` | `networksetup` web/secure proxy | `gsettings` + `/etc/profile.d/netfix-proxy.sh` |
 | Wi-Fi scan | Native WLAN API (`wlanapi.dll`) | `system_profiler` (`airport` on older macOS) | `nmcli` / `iw` |
 

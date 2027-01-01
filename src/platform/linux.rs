@@ -175,7 +175,14 @@ fn nm_reapply(log: &mut Vec<String>, c: &NmConn) {
     }
 }
 
-pub fn set_dns(servers: &[&str]) -> Result<String> {
+/// Windows only: NetworkManager already takes the connection down and up in `renew_ip`.
+pub fn restart_adapter() -> Result<String> {
+    bail!("{}", t!("Restarting the adapter is only available on Windows.", "Bağdaştırıcıyı yeniden başlatma yalnızca Windows'ta var."))
+}
+
+/// `_servers6` isn't needed here: the IPv4 servers answer for IPv6 names too (NetworkManager still keeps
+/// IPv6 servers that the router announces).
+pub fn set_dns(servers: &[&str], _servers6: &[&str]) -> Result<String> {
     let mut log = vec![t!("Setting DNS servers: {}", "DNS sunucuları ayarlanıyor: {}", servers.join(", "))];
     let joined = servers.join(" ");
     let conns = nm_active();

@@ -35,7 +35,7 @@ ALLOWED = {
         "shell32.dll", "wlanapi.dll", "ole32.dll", "oleaut32.dll", "imm32.dll",
         "uxtheme.dll", "dwmapi.dll", "ntdll.dll", "bcrypt.dll", "bcryptprimitives.dll",
         "ws2_32.dll", "userenv.dll", "comctl32.dll", "shcore.dll", "shlwapi.dll",
-        "propsys.dll", "winmm.dll", "dbghelp.dll", "iphlpapi.dll", "secur32.dll",
+        "propsys.dll", "winmm.dll", "dbghelp.dll", "iphlpapi.dll", "secur32.dll", "wininet.dll",
         "crypt32.dll", "version.dll", "setupapi.dll", "powrprof.dll",
         # UI Automation (accessibility, via accesskit_windows) and DirectWrite
         # (system font lookup, via fontique): both part of Windows.

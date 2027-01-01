@@ -96,7 +96,13 @@ pub fn renew_ip() -> Result<String> {
     Ok(log.trim_end().to_string())
 }
 
-pub fn set_dns(servers: &[&str]) -> Result<String> {
+/// Windows only: `renew_ip` already makes the DHCP client start over.
+pub fn restart_adapter() -> Result<String> {
+    bail!("{}", t!("Restarting the adapter is only available on Windows.", "Bağdaştırıcıyı yeniden başlatma yalnızca Windows'ta var."))
+}
+
+/// `_servers6` isn't needed here: the list replaces every server the service got, IPv6 ones too.
+pub fn set_dns(servers: &[&str], _servers6: &[&str]) -> Result<String> {
     if servers.is_empty() {
         bail!("{}", t!("DNS server list is empty", "DNS sunucu listesi boş"));
     }

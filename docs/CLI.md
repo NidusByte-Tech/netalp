@@ -12,7 +12,7 @@ For the app itself, see the [README](../README.md).
 - [Confirmations and scripts](#confirmations-and-scripts)
 - [Exit codes](#exit-codes)
 - [Command overview](#command-overview)
-- [Repair](#repair): `flush`, `renew`, `all`, `check`
+- [Repair](#repair): `flush`, `renew`, `restart-adapter`, `all`, `check`
 - [DNS and proxy](#dns-and-proxy): `dns`, `dns-reset`, `proxy-set`, `proxy-clear`, `backup`, `restore`
 - [Tests](#tests): `speed`, `ping`, `trace`, `dns-bench`, `privacy`
 - [Monitor](#monitor): `live`, `connections`, `usage`, `history`
@@ -74,7 +74,7 @@ Commands that only read work without administrator rights. Commands that change 
 
 | Needs administrator rights | Works without |
 |---|---|
-| `flush`, `renew`, `all` | `check` (without `--fix`) |
+| `flush`, `renew`, `restart-adapter`, `all` | `check` (without `--fix`) |
 | `dns`, `dns-reset`, `proxy-set`, `proxy-clear` | `speed`, `ping`, `trace`, `dns-bench`, `privacy` |
 | `status`, `wifi`, `backup`, `restore` | `live`, `connections`, `ethernet`, `devices`, `adapters` |
 | `check --fix` | `history`, `usage` (and their subcommands) |
@@ -129,7 +129,7 @@ The other commands (`flush`, `dns`, `proxy-set` and so on) don't ask. They run a
 | Code | Meaning |
 |---|---|
 | `0` | Done. Also used when you answer "no" to a confirmation, and when `history`/`usage` report that History is off. |
-| `1` | Error: the message after `❌` says what went wrong. |
+| `1` | Error: the message after `❌` says what went wrong. Repair commands also use it when their commands ran but the problem is still there, for example no internet after `renew`. |
 | `2` | The command needs administrator rights. |
 
 Command-line mistakes (an unknown command, a missing argument) are reported with a usage hint, also with code `2`. Check the message to tell them apart from a missing-rights error.
@@ -140,6 +140,7 @@ Command-line mistakes (an unknown command, a missing argument) are reported with
 |---|---|
 | `netalp flush` | Flush the DNS cache |
 | `netalp renew` | Release and renew the IP address |
+| `netalp restart-adapter` | Turn the connected network adapter off and on again (Windows) |
 | `netalp all` | Flush DNS and renew the IP address |
 | `netalp check [--fix]` | Check the connection step by step and suggest fixes |
 | `netalp dns <provider>` | Switch to Google, Cloudflare or OpenDNS |
@@ -186,7 +187,7 @@ $ sudo netalp flush
 | macOS | `dscacheutil -flushcache`, then `killall -HUP mDNSResponder` |
 | Linux | `resolvectl flush-caches`, nscd or dnsmasq, whichever is in use |
 
-Nothing to undo: the cache fills again by itself.
+Nothing to undo: the cache fills again by itself. Afterwards Netalp looks up a name; if names still don't resolve, the command says so and exits with code `1`.
 
 ### `netalp renew`
 
@@ -198,11 +199,21 @@ $ sudo netalp renew
 
 | | |
 |---|---|
-| Windows | `ipconfig /release`, then `ipconfig /renew` |
+| Windows | `ipconfig /release <adapter>`, then `ipconfig /renew <adapter>`, for the adapter in use |
 | macOS | `ipconfig set <device> DHCP` |
 | Linux | `nmcli`, `dhclient`, `dhcpcd` or `networkctl`, whichever is in use |
 
-The connection drops for a few seconds while this runs.
+The connection drops for a few seconds while this runs. Afterwards Netalp checks the result: the command exits with code `1` if the router gave no address (Windows) or there's still no internet. An adapter with a fixed IP address has nothing to renew (Windows).
+
+### `netalp restart-adapter`
+
+Turns the connected network adapter off and on again, like unplugging it for a moment. Windows only (`Restart-NetAdapter`). Smart repair does this when renewing the IP address didn't help.
+
+```console
+PS> netalp restart-adapter
+```
+
+The connection drops until the adapter is back, usually a few seconds. Don't run it over a remote connection (Remote Desktop, SSH) that uses the same adapter.
 
 ### `netalp all`
 
@@ -226,8 +237,8 @@ $ netalp check
   ✓ Internet
       Reachable · 12 ms to 1.1.1.1:443
   ✗ DNS lookups
-      Names don't resolve. The DNS server is unreachable or failing.
-      Fix: netalp flush
+      Names don't resolve. Your DNS server doesn't answer.
+      Fix: netalp dns cloudflare
   – Websites
       …
 
@@ -237,12 +248,14 @@ Run the fixes with: netalp check --fix
 
 | Option | Meaning |
 |---|---|
-| `--fix` | After the checks, offer each suggested fix, one at a time, with a confirmation. Needs administrator rights. |
+| `--fix` | After the checks, offer the suggested fixes one at a time, with a confirmation, and check again after each. Needs administrator rights. |
 
 - It checks, in order: the adapter, the router, the internet by address, DNS lookups, websites, the proxy, your DNS settings and the firewall.
 - `✓` passed, `✗` problem, `–` skipped (for example because an earlier step failed).
 - Example output is illustrative; your checks and wording depend on your connection.
-- The checks connect to `1.1.1.1` and `8.8.8.8`, look up `example.com`, and send a few ping packets to your router and `1.1.1.1`. Nothing else is sent.
+- The checks connect to `1.1.1.1` and `8.8.8.8` (and to your proxy, if one is on), look up `example.com`, and send a few ping packets to your router and `1.1.1.1`. If lookups fail or are slow, they also ask your DNS server, Cloudflare, Google and OpenDNS for `example.com` directly, to suggest a server that answers. Nothing else is sent.
+- `--fix` goes by the check after each fix, not by whether the commands ran. If a fix didn't help, it offers the next one, such as `restart-adapter` after `renew`. At the end it lists what is solved and what isn't, and exits with code `1` if a problem is left.
+- Some problems can't be fixed from this computer, such as a router without internet or an unplugged cable. The check then says what to do.
 - With `--yes`, every suggested fix runs without a question:
 
   ```console
@@ -753,7 +766,8 @@ Netalp makes no requests in the background and has no telemetry. Only these comm
 
 | Command | Contacts |
 |---|---|
-| `check` | `1.1.1.1` and `8.8.8.8` (a connection test), a lookup of `example.com`, and pings to your router and `1.1.1.1` |
+| `check` | `1.1.1.1` and `8.8.8.8` (a connection test), your proxy if one is on, a lookup of `example.com` (also at Cloudflare, Google and OpenDNS if lookups fail or are slow), and pings to your router and `1.1.1.1` |
+| `flush`, `dns`, `dns-reset`, `renew`, `restart-adapter`, `all` | Afterwards, a lookup of `example.com` and, if needed, a connection to it, `1.1.1.1` or `8.8.8.8`, to see whether it worked |
 | `ping`, `trace` | Only the host you name |
 | `dns-bench` | The DNS servers it compares, for 10 popular site names |
 | `speed` | `speed.cloudflare.com`, about 20 MB to 1.3 GB |

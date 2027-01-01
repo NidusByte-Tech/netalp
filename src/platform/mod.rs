@@ -4,7 +4,8 @@
 //! pub fn is_elevated() -> bool;
 //! pub fn flush_dns() -> anyhow::Result<String>;
 //! pub fn renew_ip() -> anyhow::Result<String>;            // release + renew
-//! pub fn set_dns(servers: &[&str]) -> anyhow::Result<String>; // IPv4 servers, primary first
+//! pub fn restart_adapter() -> anyhow::Result<String>;     // turn the connected adapter off and on (Windows)
+//! pub fn set_dns(servers: &[&str], servers6: &[&str]) -> anyhow::Result<String>; // IPv4/IPv6 servers, primary first
 //! pub fn reset_dns() -> anyhow::Result<String>;           // back to DHCP/automatic
 //! pub fn set_proxy(p: &crate::ProxyConfig) -> anyhow::Result<String>;
 //! pub fn clear_proxy() -> anyhow::Result<String>;
